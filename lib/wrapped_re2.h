@@ -189,7 +189,14 @@ public:
 			{
 				return true;
 			}
+			// The rejected empty match fell between the bytes of one character.
+			// Resume past the whole character, not one byte, so at most one retry
+			// happens per character instead of per continuation byte.
 			start = position + 1;
+			while (start < end && (text[start] & 0xC0) == 0x80)
+			{
+				++start;
+			}
 		}
 		return false;
 	}
