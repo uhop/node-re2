@@ -164,7 +164,11 @@ inline T *unwrapObject(const Napi::Value &value)
 	return static_cast<Holder<T> *>(data)->native;
 }
 
-bool isRegExp(const Napi::Value &value);
+// calls a getter of AddonData as a brand check: false, with no exception left, if it throws
+bool callBrandGetter(const Napi::FunctionReference &getter, const Napi::Value &value, Napi::Value *result = nullptr);
+
+// false if the value is not a RegExp of any realm
+bool getRegExpSource(const Napi::Value &value, Napi::Value &source);
 
 // reads a string as NUL-terminated UTF-8, returns its size without the NUL
 size_t readUtf8(const Napi::Value &text, std::vector<char> &buffer);

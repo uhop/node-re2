@@ -36,13 +36,23 @@ Napi::Function WrappedRE2::Init(Napi::Env env)
 	auto global = env.Global();
 	auto object = global.Get("Object").As<Napi::Object>();
 	data->objectCreate = Napi::Persistent(object.Get("create").As<Napi::Function>());
-	data->objectToString = Napi::Persistent(object.Get("prototype").As<Napi::Object>().Get("toString").As<Napi::Function>());
 	data->uint8Array = Napi::Persistent(global.Get("Uint8Array").As<Napi::Function>());
-	auto sharedArrayBuffer = global.Get("SharedArrayBuffer");
-	if (sharedArrayBuffer.IsFunction())
+	const auto getter = [&](const char *className, const char *name)
 	{
-		data->sharedArrayBuffer = Napi::Persistent(sharedArrayBuffer.As<Napi::Function>());
-	}
+		Napi::FunctionReference result;
+		auto ctor = global.Get(className);
+		if (ctor.IsFunction())
+		{
+			auto descriptor = object.Get("getOwnPropertyDescriptor").As<Napi::Function>().Call(object, {ctor.As<Napi::Object>().Get("prototype"), Napi::String::New(env, name)});
+			if (descriptor.IsObject() && descriptor.As<Napi::Object>().Get("get").IsFunction())
+			{
+				result = Napi::Persistent(descriptor.As<Napi::Object>().Get("get").As<Napi::Function>());
+			}
+		}
+		return result;
+	};
+	data->regExpSource = getter("RegExp", "source");
+	data->sharedArrayBufferByteLength = getter("SharedArrayBuffer", "byteLength");
 
 	// a plain function, not a class: RE2() works without "new"
 	auto ctr = Napi::Function::New<New>(env, "RE2");
@@ -91,7 +101,14 @@ NODE_API_MODULE(re2, InitAddon)
 
 WrappedRE2::~WrappedRE2()
 {
-	dropCache();
+	// a Node-API failure must not leave a destructor
+	try
+	{
+		dropCache();
+	}
+	catch (...)
+	{
+	}
 }
 
 // private methods

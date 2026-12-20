@@ -7,9 +7,10 @@ struct AddonData
 	Napi::FunctionReference re2Ctor;
 	Napi::FunctionReference re2SetCtor;
 	Napi::FunctionReference objectCreate;
-	Napi::FunctionReference objectToString;
 	Napi::FunctionReference uint8Array;
-	Napi::FunctionReference sharedArrayBuffer; // empty when the global is missing
+	// Getters that throw for a receiver of another kind: brand checks that work across realms.
+	Napi::FunctionReference regExpSource;
+	Napi::FunctionReference sharedArrayBufferByteLength; // empty when the global is missing
 };
 
 inline AddonData *getAddonData(Napi::Env env)

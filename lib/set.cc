@@ -440,7 +440,7 @@ Napi::Value WrappedRE2Set::New(const Napi::CallbackInfo &info)
 			patternFlags.hasIndices = re2->hasIndices;
 			hasFlagsForPattern = true;
 		}
-		else if (isRegExp(value))
+		else if (Napi::Value reSource; getRegExpSource(value, reSource))
 		{
 			readRegExpFlags(value.As<Napi::Object>(), patternFlags);
 			hasFlagsForPattern = true;
@@ -505,9 +505,9 @@ Napi::Value WrappedRE2Set::New(const Napi::CallbackInfo &info)
 			data = source.data();
 			size = source.size();
 		}
-		else if (isRegExp(value))
+		else if (Napi::Value reSource; getRegExpSource(value, reSource))
 		{
-			size = readUtf8(value.As<Napi::Object>().Get("source").ToString(), buffer);
+			size = readUtf8(reSource.ToString(), buffer);
 			data = &buffer[0];
 			source = escapeRegExp(data, size);
 		}

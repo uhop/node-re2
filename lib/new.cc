@@ -153,7 +153,7 @@ Napi::Value WrappedRE2::New(const Napi::CallbackInfo &info)
 			needFlags = false;
 		}
 	}
-	else if (isRegExp(info[0]))
+	else if (Napi::Value reSource; getRegExpSource(info[0], reSource))
 	{
 		auto re = info[0].As<Napi::Object>();
 
@@ -165,7 +165,7 @@ Napi::Value WrappedRE2::New(const Napi::CallbackInfo &info)
 			needFlags = false;
 		}
 
-		size = readUtf8(re.Get("source").ToString(), buffer);
+		size = readUtf8(reSource.ToString(), buffer);
 		data = &buffer[0];
 
 		source = escapeRegExp(data, size);

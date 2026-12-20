@@ -44,6 +44,29 @@ test('test a RegExp of another realm', t => {
   t.ok(set.test('a'));
 });
 
+test('test a RegExp is recognized by its brand', t => {
+  const tagged = /zz/g;
+  tagged[Symbol.toStringTag] = 'X';
+  t.equal(new RE2(tagged).toString(), '/zz/gu');
+  t.equal(new RE2.Set([tagged]).source, 'zz');
+
+  const fake = {[Symbol.toStringTag]: 'RegExp', source: 'q', flags: 'g'};
+  t.throws(() => new RE2(fake), TypeError);
+  t.throws(() => new RE2.Set([fake]), TypeError);
+});
+
+test('test a SharedArrayBuffer of another realm', t => {
+  const buffer = vm.runInNewContext(
+    'const s = new SharedArrayBuffer(3); new Uint8Array(s).set([97, 98, 99]); s'
+  );
+  t.ok(new RE2('abc').test(buffer));
+  t.equal(new RE2('.+').exec(buffer)[0].toString(), 'abc');
+  t.ok(new RE2.Set(['abc']).test(buffer));
+
+  const fake = Object.create(SharedArrayBuffer.prototype);
+  t.ok(new RE2('^\\[object').test(fake));
+});
+
 test('test a replacer that re-enters its RE2 object', t => {
   const re = new RE2('b', 'g');
   t.equal(

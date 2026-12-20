@@ -41,7 +41,7 @@ struct BinaryData
 inline bool isSharedArrayBuffer(const Napi::Value &arg)
 {
 	auto data = getAddonData(arg.Env());
-	return data && !data->sharedArrayBuffer.IsEmpty() && arg.As<Napi::Object>().InstanceOf(data->sharedArrayBuffer.Value());
+	return data && callBrandGetter(data->sharedArrayBufferByteLength, arg);
 }
 
 // #233: bare (Shared)ArrayBuffers used to fall through to ToString() and match
@@ -239,7 +239,14 @@ struct PrepareLastString
 
 	~PrepareLastString()
 	{
-		re2->doneWithLastString(text, cache);
+		// a Node-API failure must not leave a destructor
+		try
+		{
+			re2->doneWithLastString(text, cache);
+		}
+		catch (...)
+		{
+		}
 	}
 
 	operator const StrVal &() const

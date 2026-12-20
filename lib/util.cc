@@ -1,13 +1,34 @@
 #include "./util.h"
 
-bool isRegExp(const Napi::Value &value)
+bool callBrandGetter(const Napi::FunctionReference &getter, const Napi::Value &value, Napi::Value *result)
 {
-	if (!value.IsObject())
+	if (getter.IsEmpty() || value.Type() != napi_object)
 	{
 		return false;
 	}
-	auto tag = getAddonData(value.Env())->objectToString.Call(value, {});
-	return tag.IsString() && tag.As<Napi::String>().Utf8Value() == "[object RegExp]";
+	napi_env env = value.Env();
+	napi_value returned = nullptr;
+	if (napi_call_function(env, value, getter.Value(), 0, nullptr, &returned) != napi_ok)
+	{
+		bool pending = false;
+		if (napi_is_exception_pending(env, &pending) == napi_ok && pending)
+		{
+			napi_value ignored;
+			napi_get_and_clear_last_exception(env, &ignored);
+		}
+		return false;
+	}
+	if (result)
+	{
+		*result = Napi::Value(env, returned);
+	}
+	return true;
+}
+
+bool getRegExpSource(const Napi::Value &value, Napi::Value &source)
+{
+	auto data = getAddonData(value.Env());
+	return data && callBrandGetter(data->regExpSource, value, &source);
 }
 
 size_t readUtf8(const Napi::Value &text, std::vector<char> &buffer)
