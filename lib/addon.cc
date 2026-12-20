@@ -117,7 +117,7 @@ WrappedRE2::~WrappedRE2()
 constexpr size_t kMaxIdleCache = 64 * 1024;
 constexpr size_t kMinCache = 256;
 // up to this size, counting UTF-16 code units in the copy is cheaper than asking Node-API
-constexpr size_t kMaxCountedSize = 1024;
+constexpr size_t kMaxCountedSize = 16;
 
 void WrappedRE2::dropCache()
 {
@@ -187,8 +187,9 @@ Napi::Value WrappedRE2::prepareArgument(const Napi::Value &arg, bool ignoreLastI
 	if (!complete)
 	{
 		check(env, napi_get_value_string_utf8(env, text, nullptr, 0, &size));
-		lastCache.reset(new char[size + 1]);
-		lastCacheCapacity = size + 1;
+		// With an exact size, the next string as long would look cut again: the slack lets one read do.
+		lastCacheCapacity = size + std::min(size / 2, kMaxIdleCache) + 8;
+		lastCache.reset(new char[lastCacheCapacity]);
 		check(env, napi_get_value_string_utf8(env, text, lastCache.get(), lastCacheCapacity, &size));
 	}
 
