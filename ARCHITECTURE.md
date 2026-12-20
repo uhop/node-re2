@@ -56,7 +56,7 @@ vendor/                   # Vendored C++ dependencies (git submodules) — DO NO
 The addon uses only Node-API (`node-addon-api`, C++ exceptions), so one binary per platform serves every supported Node.js version. Three places work around what Node-API does not offer:
 
 - **Wrapped objects** (`util.h`). A JS object wraps a `Holder`, and a per-thread `Registry` lists the live holders. A method uses an unwrapped pointer only if the registry lists it, so a wrong receiver throws instead of being read as an `RE2`. Node-API runs finalizers from the event loop, so the registry also sweeps: it frees the native part of an object as soon as GC collects it, and a synchronous loop that creates `RE2` objects does not keep them all.
-- **String cache** (`addon.cc`). A string argument is copied to UTF-8 into a buffer the `RE2` object owns. Node-API has no weak reference to a string, so the copy outlives a call only while a `lastIndex`-driven loop is in progress (`global` or `sticky`, `lastIndex > 0`): that keeps an `exec()` loop linear.
+- **String cache** (`addon.cc`). A string argument is copied to UTF-8 into a buffer the `RE2` object owns. Node-API has no weak reference to a string, so a kept copy pins its string, and the policy bounds that: a copy under 1 KB is never kept (a new copy is cheaper than checking a kept one), a copy up to 256 KB is always kept, and a larger one is kept only while a `lastIndex`-driven loop is in progress (`global` or `sticky`, `lastIndex > 0`), which keeps an `exec()` loop linear.
 - **Accessors** live on the prototype, as in `RegExp`, and answer with a default for a receiver that is not an `RE2`.
 
 ### C++ addon structure

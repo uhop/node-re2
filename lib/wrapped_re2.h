@@ -215,8 +215,8 @@ public:
 	friend struct PrepareLastString;
 
 private:
-	// The UTF-8 copy of the last string. It outlives a call only while a
-	// lastIndex-driven loop is in progress: Node-API has no weak reference to a string.
+	// The UTF-8 copy of the last string, and a strong reference to that string
+	// while the copy is kept: see doneWithLastString() for when that is.
 	Napi::Reference<Napi::Value> lastString;
 	std::shared_ptr<char[]> lastCache;
 	size_t lastCacheCapacity = 0;

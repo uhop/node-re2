@@ -109,6 +109,27 @@ test('test a long string in a lastIndex loop', t => {
   t.equal(re.lastIndex, 0);
 });
 
+test('test strings of a kept size that change between calls', t => {
+  const re = new RE2('é(\\d)');
+  const first = 'aé'.repeat(2000) + 'é1',
+    second = 'bé'.repeat(2000) + 'é2';
+  for (let i = 0; i < 3; ++i) {
+    t.equal(re.exec(first).index, 4000);
+    t.equal(re.exec(first)[1], '1');
+    t.equal(re.exec(second)[1], '2');
+    t.equal(re.search(second), 4000);
+  }
+
+  const sticky = new RE2('é', 'y');
+  sticky.lastIndex = 1;
+  t.ok(sticky.test(first));
+  t.equal(sticky.lastIndex, 2);
+  t.notOk(sticky.test(first));
+  sticky.lastIndex = 3;
+  t.ok(sticky.test(second));
+  t.equal(sticky.lastIndex, 4);
+});
+
 test('test a replacer result with NUL characters', t => {
   t.equal(
     new RE2('\0').replace('a\0b', () => '\0\0'),

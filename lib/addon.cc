@@ -113,7 +113,7 @@ WrappedRE2::~WrappedRE2()
 
 // private methods
 
-// a larger buffer is not kept between calls
+// a larger buffer is not kept once its string is dropped
 constexpr size_t kMaxIdleCache = 64 * 1024;
 constexpr size_t kMinCache = 256;
 // up to this size, counting UTF-16 code units in the copy is cheaper than asking Node-API
@@ -199,9 +199,18 @@ Napi::Value WrappedRE2::prepareArgument(const Napi::Value &arg, bool ignoreLastI
 	return text;
 };
 
+// Node-API has no weak reference to a string, so a kept copy pins its string.
+// Below the minimum, a new copy is cheaper than the calls that check a kept one.
+// Up to the maximum, the copy is always kept: one object pins a bounded amount.
+// Above it, the copy is kept only while a lastIndex-driven loop is in progress.
+constexpr size_t kMinKeptSize = 1024;
+constexpr size_t kMaxKeptSize = 256 * 1024;
+
 void WrappedRE2::doneWithLastString(const Napi::Value &text, const std::shared_ptr<char[]> &cache)
 {
-	if (lastStringValue.isBuffer || !(global || sticky) || !lastIndex)
+	const size_t size = lastStringValue.size;
+	const bool inLoop = (global || sticky) && lastIndex;
+	if (lastStringValue.isBuffer || size < kMinKeptSize || (size > kMaxKeptSize && !inLoop))
 	{
 		dropCache();
 		return;
