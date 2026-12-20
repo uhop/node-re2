@@ -1,6 +1,6 @@
 # node-re2
 
-> Node.js bindings for RE2: a fast, safe alternative to backtracking regular expression engines. Drop-in RegExp replacement that prevents ReDoS (Regular Expression Denial of Service). Works with strings and binary input (Buffer, TypedArray, DataView, ArrayBuffer, SharedArrayBuffer). C++ native addon built with node-gyp and nan.
+> Node.js bindings for RE2: a fast, safe alternative to backtracking regular expression engines. Drop-in RegExp replacement that prevents ReDoS (Regular Expression Denial of Service). Works with strings and binary input (Buffer, TypedArray, DataView, ArrayBuffer, SharedArrayBuffer). C++ native addon built with node-gyp and Node-API.
 
 - Drop-in replacement for RegExp with linear-time matching guarantee
 - Prevents ReDoS by disallowing backreferences and lookahead assertions

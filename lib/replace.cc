@@ -86,11 +86,11 @@ inline int getMaxSubmatch(
 	return maxSubmatch;
 }
 
-// V8 refuses UTF-8 input over kMaxLength bytes, even if its UTF-16 length would fit.
+// V8 refuses UTF-8 input over its maximal length in bytes, even if its UTF-16 length would fit.
 // A Buffer has no practical limit: twice the subject keeps large inputs working.
 inline size_t getResultLimit(const StrVal &replacee)
 {
-	const size_t limit = v8::String::kMaxLength;
+	const size_t limit = kMaxStringLength;
 	return replacee.isBuffer ? std::max(limit, replacee.size * 2) : limit;
 }
 
@@ -358,7 +358,8 @@ static void replaceAll(
 	}
 }
 
-static bool replace(
+static void replace(
+	napi_env env,
 	WrappedRE2 *re2,
 	const StrVal &replacee,
 	const char *replacer,
@@ -371,121 +372,82 @@ static bool replace(
 		replaceAll(size, re2, replacee, replacer, replacer_size);
 		if (size.isFull())
 		{
-			Nan::ThrowRangeError("Invalid string length");
-			return false;
+			throwInvalidLength(env);
 		}
 		result.reserve(size.getBytes());
 	}
 	StringSink sink(result);
 	replaceAll(sink, re2, replacee, replacer, replacer_size);
-	return true;
 }
 
-inline Nan::Maybe<std::string> replace(
-	const Nan::Callback *replacer,
+inline void replace(
+	const Napi::Function &replacer,
 	const std::vector<re2::StringPiece> &groups,
 	size_t position,
-	const v8::Local<v8::Value> &input,
+	const Napi::Value &input,
 	bool useBuffers,
-	const std::map<std::string, int> &namedGroups)
+	const std::map<std::string, int> &namedGroups,
+	std::string &part)
 {
-	std::vector<v8::Local<v8::Value>> argv;
+	auto env = replacer.Env();
+	// one scope per match: a global replace must not pile up handles
+	Napi::HandleScope scope(env);
 
-	auto context = Nan::GetCurrentContext();
+	std::vector<napi_value> argv;
 
-	if (useBuffers)
+	for (size_t i = 0, n = groups.size(); i < n; ++i)
 	{
-		for (size_t i = 0, n = groups.size(); i < n; ++i)
+		const auto &item = groups[i];
+		const auto data = item.data();
+		if (!data)
 		{
-			const auto &item = groups[i];
-			const auto data = item.data();
-			if (data)
-			{
-				auto buffer = Nan::CopyBuffer(data, item.size());
-				if (buffer.IsEmpty())
-				{
-					Nan::ThrowRangeError("Invalid string length");
-					return Nan::Nothing<std::string>();
-				}
-				argv.push_back(buffer.ToLocalChecked());
-			}
-			else
-			{
-				argv.push_back(Nan::Undefined());
-			}
+			argv.push_back(env.Undefined());
+		}
+		else if (useBuffers)
+		{
+			argv.push_back(newBuffer(env, data, item.size()));
+		}
+		else
+		{
+			argv.push_back(newString(env, data, item.size()));
 		}
 	}
-	else
-	{
-		for (size_t i = 0, n = groups.size(); i < n; ++i)
-		{
-			const auto &item = groups[i];
-			const auto data = item.data();
-			if (data)
-			{
-				auto text = Nan::New(data, item.size());
-				if (text.IsEmpty())
-				{
-					Nan::ThrowRangeError("Invalid string length");
-					return Nan::Nothing<std::string>();
-				}
-				argv.push_back(text.ToLocalChecked());
-			}
-			else
-			{
-				argv.push_back(Nan::Undefined());
-			}
-		}
-	}
-	argv.push_back(Nan::New(static_cast<int>(position)));
+	argv.push_back(Napi::Number::New(env, static_cast<double>(position)));
 	argv.push_back(input);
 
 	if (!namedGroups.empty())
 	{
-		auto groups = Nan::New<v8::Object>();
-		Nan::SetPrototype(groups, Nan::Null());
+		auto groups = newNullObject(env);
 
-		for (std::pair<std::string, int> group : namedGroups)
+		for (const auto &group : namedGroups)
 		{
-			Nan::Set(groups, Nan::New(group.first).ToLocalChecked(), argv[group.second]);
+			groups.Set(group.first, Napi::Value(env, argv[group.second]));
 		}
 
 		argv.push_back(groups);
 	}
 
-	auto maybeResult = Nan::CallAsFunction(replacer->GetFunction(), context->Global(), static_cast<int>(argv.size()), &argv[0]);
-
-	if (maybeResult.IsEmpty())
-	{
-		return Nan::Nothing<std::string>();
-	}
-
-	auto result = maybeResult.ToLocalChecked();
+	auto result = replacer.Call(env.Global(), argv);
 
 	auto bin = getBinaryData(result);
 	if (bin.isBinary)
 	{
-		return Nan::Just(std::string(bin.data, bin.size));
+		part.assign(bin.data, bin.size);
+		return;
 	}
 
-	auto t = result->ToString(Nan::GetCurrentContext());
-	if (t.IsEmpty())
-	{
-		return Nan::Nothing<std::string>();
-	}
-
-	v8::String::Utf8Value s(v8::Isolate::GetCurrent(), t.ToLocalChecked());
-	return Nan::Just(std::string(*s));
+	part = result.ToString().Utf8Value();
 }
 
-static bool replace(
+static void replace(
 	WrappedRE2 *re2,
 	const StrVal &replacee,
-	const Nan::Callback *replacer,
-	const v8::Local<v8::Value> &input,
+	const Napi::Function &replacer,
+	const Napi::Value &input,
 	bool useBuffers,
 	std::string &result)
 {
+	napi_env env = replacer.Env();
 	const re2::StringPiece str = replacee;
 	const char *data = str.data();
 	size_t size = str.size();
@@ -501,11 +463,6 @@ static bool replace(
 		{
 			result.append(piece.data(), piece.size());
 		}
-	};
-	const auto tooLong = []()
-	{
-		Nan::ThrowRangeError("Invalid string length");
-		return false;
 	};
 
 	size_t byteIndex = 0;
@@ -530,6 +487,7 @@ static bool replace(
 	const char *utf16Walk = data;
 	const bool byteOffsets = useBuffers || replacee.isAscii;
 
+	std::string part;
 	bool noMatch = true;
 	while (byteIndex <= size && re2->findMatch(str, byteIndex, size, anchor, &groups[0], groups.size()))
 	{
@@ -547,15 +505,11 @@ static bool replace(
 		{
 			append(re2::StringPiece(data + byteIndex, offset - byteIndex));
 		}
-		const auto part = replace(replacer, groups, byteOffsets ? static_cast<size_t>(offset) : utf16Index, input, useBuffers, namedGroups);
-		if (part.IsNothing())
-		{
-			return false;
-		}
-		append(part.FromJust());
+		replace(replacer, groups, byteOffsets ? static_cast<size_t>(offset) : utf16Index, input, useBuffers, namedGroups, part);
+		append(part);
 		if (budget.isFull())
 		{
-			return tooLong();
+			throwInvalidLength(env);
 		}
 		if (match.size())
 		{
@@ -583,7 +537,7 @@ static bool replace(
 	}
 	if (budget.isFull())
 	{
-		return tooLong();
+		throwInvalidLength(env);
 	}
 
 	if (re2->global)
@@ -597,63 +551,55 @@ static bool replace(
 			re2->lastIndex = 0;
 		}
 	}
-
-	return true;
 }
 
-static bool requiresBuffers(const v8::Local<v8::Function> &f)
+static bool requiresBuffers(const Napi::Function &f)
 {
-	auto flag(Nan::Get(f, Nan::New("useBuffers").ToLocalChecked()).ToLocalChecked());
-	if (flag->IsUndefined() || flag->IsNull() || flag->IsFalse())
+	auto flag = f.Get("useBuffers");
+	if (flag.IsUndefined() || flag.IsNull())
 	{
 		return false;
 	}
-	if (flag->IsNumber())
+	if (flag.IsBoolean())
 	{
-		return flag->NumberValue(Nan::GetCurrentContext()).FromMaybe(0) != 0;
+		return flag.As<Napi::Boolean>().Value();
 	}
-	if (flag->IsString())
+	if (flag.IsNumber())
 	{
-		return flag->ToString(Nan::GetCurrentContext()).ToLocalChecked()->Length() > 0;
+		return flag.As<Napi::Number>().DoubleValue() != 0;
+	}
+	if (flag.IsString())
+	{
+		return !flag.As<Napi::String>().Utf8Value().empty();
 	}
 	return true;
 }
 
-NAN_METHOD(WrappedRE2::Replace)
+Napi::Value WrappedRE2::Replace(const Napi::CallbackInfo &info)
 {
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	if (!re2)
-	{
-		info.GetReturnValue().Set(info[0]);
-		return;
-	}
+	auto env = info.Env();
+	auto re2 = WrappedRE2::This(info);
 
 	PrepareLastString prep(re2, info[0]);
-	StrVal& replacee = prep;
-	if (replacee.isBad) return; // throws an exception
+	StrVal &replacee = prep;
 
 	if (!replacee.isValidIndex)
 	{
-		info.GetReturnValue().Set(info[0]);
-		return;
+		return info[0];
 	}
 
 	std::string result;
 
-	if (info[1]->IsFunction())
+	if (info[1].IsFunction())
 	{
-		auto fun = info[1].As<v8::Function>();
-		const std::unique_ptr<const Nan::Callback> cb(new Nan::Callback(fun));
-		if (!replace(re2, replacee, cb.get(), info[0], requiresBuffers(fun), result))
-		{
-			info.GetReturnValue().Set(info[0]);
-			return;
-		}
+		auto fun = info[1].As<Napi::Function>();
+		replace(re2, replacee, fun, info[0], requiresBuffers(fun), result);
 	}
 	else
 	{
 		const char *data;
 		size_t size;
+		std::vector<char> buffer;
 
 		auto bin = getBinaryData(info[1]);
 		if (bin.isBinary)
@@ -663,40 +609,16 @@ NAN_METHOD(WrappedRE2::Replace)
 		}
 		else
 		{
-			auto t = info[1]->ToString(Nan::GetCurrentContext());
-			if (t.IsEmpty())
-				return; // throws an exception
-			auto replacer = node::Buffer::New(v8::Isolate::GetCurrent(), t.ToLocalChecked()).ToLocalChecked();
-			data = node::Buffer::Data(replacer);
-			size = node::Buffer::Length(replacer);
+			size = readUtf8(info[1].ToString(), buffer);
+			data = &buffer[0];
 		}
 
-		if (!replace(re2, replacee, data, size, result))
-		{
-			info.GetReturnValue().Set(info[0]);
-			return;
-		}
+		replace(env, re2, replacee, data, size, result);
 	}
 
 	if (replacee.isBuffer)
 	{
-		auto buffer = Nan::CopyBuffer(result.data(), result.size());
-		if (buffer.IsEmpty())
-		{
-			Nan::ThrowRangeError("Invalid string length");
-			return;
-		}
-		info.GetReturnValue().Set(buffer.ToLocalChecked());
-		return;
+		return newBuffer(env, result.data(), result.size());
 	}
-	// over-max-length result -> empty MaybeLocal; ToLocalChecked() would abort()
-	// Nan::New(std::string) copies its argument by value; the sinks cap size at
-	// v8::String::kMaxLength, an int
-	auto text = Nan::New(result.data(), static_cast<int>(result.size()));
-	if (text.IsEmpty())
-	{
-		Nan::ThrowRangeError("Invalid string length");
-		return;
-	}
-	info.GetReturnValue().Set(text.ToLocalChecked());
+	return newString(env, result.data(), result.size());
 }

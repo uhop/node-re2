@@ -1,130 +1,93 @@
 #include "./wrapped_re2.h"
 #include "./wrapped_re2_set.h"
-#include "./isolate_data.h"
+#include "./addon_data.h"
 
-#include <mutex>
-#include <unordered_map>
-
-static std::mutex addonDataMutex;
-static std::unordered_map<v8::Isolate *, AddonData *> addonDataMap;
-
-AddonData *getAddonData(v8::Isolate *isolate)
+static Napi::Value GetUtf8Length(const Napi::CallbackInfo &info)
 {
-	std::lock_guard<std::mutex> lock(addonDataMutex);
-	auto it = addonDataMap.find(isolate);
-	return it != addonDataMap.end() ? it->second : nullptr;
+	napi_env env = info.Env();
+	auto text = info[0].ToString();
+	size_t size = 0;
+	check(env, napi_get_value_string_utf8(env, text, nullptr, 0, &size));
+	return Napi::Number::New(env, static_cast<double>(size));
 }
 
-void setAddonData(v8::Isolate *isolate, AddonData *data)
-{
-	std::lock_guard<std::mutex> lock(addonDataMutex);
-	addonDataMap[isolate] = data;
-}
-
-void deleteAddonData(v8::Isolate *isolate)
-{
-	std::lock_guard<std::mutex> lock(addonDataMutex);
-	auto it = addonDataMap.find(isolate);
-	if (it != addonDataMap.end())
-	{
-		delete it->second;
-		addonDataMap.erase(it);
-	}
-}
-
-static NAN_METHOD(GetUtf8Length)
-{
-	auto t = info[0]->ToString(Nan::GetCurrentContext());
-	if (t.IsEmpty())
-	{
-		return;
-	}
-	auto s = t.ToLocalChecked();
-	info.GetReturnValue().Set(static_cast<int>(utf8Length(s, v8::Isolate::GetCurrent())));
-}
-
-static NAN_METHOD(GetUtf16Length)
+static Napi::Value GetUtf16Length(const Napi::CallbackInfo &info)
 {
 	auto bin = getBinaryData(info[0]);
 	if (bin.isBinary)
 	{
-		info.GetReturnValue().Set(static_cast<int>(getUtf16Length(bin.data, bin.data + bin.size)));
-		return;
+		return Napi::Number::New(info.Env(), static_cast<double>(getUtf16Length(bin.data, bin.data + bin.size)));
 	}
-	info.GetReturnValue().Set(-1);
+	return Napi::Number::New(info.Env(), -1);
 }
 
-static void cleanup(void *p)
+template <Napi::Value (*callback)(const Napi::CallbackInfo &)>
+static Napi::PropertyDescriptor method(Napi::Env env, const char *name)
 {
-	v8::Isolate *isolate = static_cast<v8::Isolate *>(p);
-	deleteAddonData(isolate);
+	return Napi::PropertyDescriptor::Value(
+		name, Napi::Function::New<callback>(env, name), static_cast<napi_property_attributes>(napi_writable | napi_configurable));
 }
 
-// NAN_MODULE_INIT(WrappedRE2::Init)
-v8::Local<v8::Function> WrappedRE2::Init()
+Napi::Function WrappedRE2::Init(Napi::Env env)
 {
-	Nan::EscapableHandleScope scope;
-
-	// prepare constructor template
-
-	auto tpl = Nan::New<v8::FunctionTemplate>(New);
-	tpl->SetClassName(Nan::New("RE2").ToLocalChecked());
-	auto instanceTemplate = tpl->InstanceTemplate();
-	instanceTemplate->SetInternalFieldCount(1);
-
-	// save the template in per-isolate storage
-	auto isolate = v8::Isolate::GetCurrent();
 	auto data = new AddonData();
-	data->re2Tpl.Reset(tpl);
-	setAddonData(isolate, data);
-	node::AddEnvironmentCleanupHook(isolate, cleanup, isolate);
+	env.SetInstanceData(data);
 
-	// prototype
+	auto global = env.Global();
+	auto object = global.Get("Object").As<Napi::Object>();
+	data->objectCreate = Napi::Persistent(object.Get("create").As<Napi::Function>());
+	data->objectToString = Napi::Persistent(object.Get("prototype").As<Napi::Object>().Get("toString").As<Napi::Function>());
+	data->uint8Array = Napi::Persistent(global.Get("Uint8Array").As<Napi::Function>());
+	auto sharedArrayBuffer = global.Get("SharedArrayBuffer");
+	if (sharedArrayBuffer.IsFunction())
+	{
+		data->sharedArrayBuffer = Napi::Persistent(sharedArrayBuffer.As<Napi::Function>());
+	}
 
-	Nan::SetPrototypeMethod(tpl, "toString", ToString);
+	// a plain function, not a class: RE2() works without "new"
+	auto ctr = Napi::Function::New<New>(env, "RE2");
+	data->re2Ctor = Napi::Persistent(ctr);
 
-	Nan::SetPrototypeMethod(tpl, "exec", Exec);
-	Nan::SetPrototypeMethod(tpl, "test", Test);
+	// Accessors live on the prototype, as in RegExp, and answer for any receiver.
+	ctr.Get("prototype").As<Napi::Object>().DefineProperties({
+		method<ToString>(env, "toString"),
+		method<Exec>(env, "exec"),
+		method<Test>(env, "test"),
+		method<Match>(env, "match"),
+		method<Replace>(env, "replace"),
+		method<Search>(env, "search"),
+		method<Split>(env, "split"),
+		Napi::PropertyDescriptor::Accessor<GetSource>("source", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetFlags>("flags", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetGlobal>("global", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetIgnoreCase>("ignoreCase", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetMultiline>("multiline", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetDotAll>("dotAll", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetUnicode>("unicode", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetSticky>("sticky", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetHasIndices>("hasIndices", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetLastIndex, SetLastIndex>("lastIndex", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetInternalSource>("internalSource", napi_configurable),
+	});
 
-	Nan::SetPrototypeMethod(tpl, "match", Match);
-	Nan::SetPrototypeMethod(tpl, "replace", Replace);
-	Nan::SetPrototypeMethod(tpl, "search", Search);
-	Nan::SetPrototypeMethod(tpl, "split", Split);
+	const auto plain = static_cast<napi_property_attributes>(napi_writable | napi_enumerable | napi_configurable);
+	ctr.DefineProperties({
+		Napi::PropertyDescriptor::Value("Set", WrappedRE2Set::Init(env), plain),
+		Napi::PropertyDescriptor::Value("getUtf8Length", Napi::Function::New<GetUtf8Length>(env, "getUtf8Length"), plain),
+		Napi::PropertyDescriptor::Value("getUtf16Length", Napi::Function::New<GetUtf16Length>(env, "getUtf16Length"), plain),
+		Napi::PropertyDescriptor::Accessor<GetUnicodeWarningLevel, SetUnicodeWarningLevel>(
+			"unicodeWarningLevel", static_cast<napi_property_attributes>(napi_enumerable | napi_configurable)),
+	});
 
-	Nan::SetPrototypeTemplate(tpl, "source", Nan::New("(?:)").ToLocalChecked());
-	Nan::SetPrototypeTemplate(tpl, "flags", Nan::New("").ToLocalChecked());
-
-	Nan::SetAccessor(instanceTemplate, Nan::New("source").ToLocalChecked(), GetSource);
-	Nan::SetAccessor(instanceTemplate, Nan::New("flags").ToLocalChecked(), GetFlags);
-	Nan::SetAccessor(instanceTemplate, Nan::New("global").ToLocalChecked(), GetGlobal);
-	Nan::SetAccessor(instanceTemplate, Nan::New("ignoreCase").ToLocalChecked(), GetIgnoreCase);
-	Nan::SetAccessor(instanceTemplate, Nan::New("multiline").ToLocalChecked(), GetMultiline);
-	Nan::SetAccessor(instanceTemplate, Nan::New("dotAll").ToLocalChecked(), GetDotAll);
-	Nan::SetAccessor(instanceTemplate, Nan::New("unicode").ToLocalChecked(), GetUnicode);
-	Nan::SetAccessor(instanceTemplate, Nan::New("sticky").ToLocalChecked(), GetSticky);
-	Nan::SetAccessor(instanceTemplate, Nan::New("hasIndices").ToLocalChecked(), GetHasIndices);
-	Nan::SetAccessor(instanceTemplate, Nan::New("lastIndex").ToLocalChecked(), GetLastIndex, SetLastIndex);
-	Nan::SetAccessor(instanceTemplate, Nan::New("internalSource").ToLocalChecked(), GetInternalSource);
-
-	auto ctr = Nan::GetFunction(tpl).ToLocalChecked();
-	auto setCtr = WrappedRE2Set::Init();
-
-	Nan::Set(ctr, Nan::New("Set").ToLocalChecked(), setCtr);
-
-	// properties
-
-	Nan::Export(ctr, "getUtf8Length", GetUtf8Length);
-	Nan::Export(ctr, "getUtf16Length", GetUtf16Length);
-	Nan::SetAccessor(v8::Local<v8::Object>(ctr), Nan::New("unicodeWarningLevel").ToLocalChecked(), GetUnicodeWarningLevel, SetUnicodeWarningLevel);
-
-	return scope.Escape(ctr);
+	return ctr;
 }
 
-NODE_MODULE_INIT()
+static Napi::Object InitAddon(Napi::Env env, Napi::Object exports)
 {
-	Nan::HandleScope scope;
-	Nan::Set(module->ToObject(context).ToLocalChecked(), Nan::New("exports").ToLocalChecked(), WrappedRE2::Init());
+	return WrappedRE2::Init(env);
 }
+
+NODE_API_MODULE(re2, InitAddon)
 
 WrappedRE2::~WrappedRE2()
 {
@@ -133,99 +96,103 @@ WrappedRE2::~WrappedRE2()
 
 // private methods
 
+// a larger buffer is not kept between calls
+constexpr size_t kMaxIdleCache = 64 * 1024;
+constexpr size_t kMinCache = 256;
+// up to this size, counting UTF-16 code units in the copy is cheaper than asking Node-API
+constexpr size_t kMaxCountedSize = 1024;
+
 void WrappedRE2::dropCache()
 {
-	if (!lastString.IsEmpty())
-	{
-		// lastString.ClearWeak();
-		lastString.Reset();
-	}
-	if (!lastCache.IsEmpty())
-	{
-		// lastCache.ClearWeak();
-		lastCache.Reset();
-	}
+	lastString.Reset();
 	lastStringValue.clear();
+	if (lastCacheCapacity > kMaxIdleCache)
+	{
+		lastCache.reset();
+		lastCacheCapacity = 0;
+	}
 }
 
-const StrVal &WrappedRE2::prepareArgument(const v8::Local<v8::Value> &arg, bool ignoreLastIndex)
+Napi::Value WrappedRE2::prepareArgument(const Napi::Value &arg, bool ignoreLastIndex)
 {
 	size_t startFrom = ignoreLastIndex ? 0 : lastIndex;
 
-	if (!lastString.IsEmpty())
+	napi_env env = arg.Env();
+	const auto type = arg.Type();
+
+	if (type == napi_object)
 	{
-		lastString.ClearWeak();
-	}
-	if (!lastCache.IsEmpty())
-	{
-		lastCache.ClearWeak();
+		auto bin = getBinaryObjectData(arg);
+		if (bin.isBinary)
+		{
+			dropCache();
+			// isAscii stays false: every consumer branches on isBuffer first, so computing it would be a dead O(n) scan.
+			lastStringValue.reset(bin.data, bin.size, bin.size, startFrom, true);
+			return Napi::Value();
+		}
 	}
 
-	auto bin = getBinaryData(arg);
+	// can run JS, which can re-enter this object, so it precedes any use of the cache
+	Napi::Value text = type == napi_string ? arg : arg.ToString();
 
-	if (lastString == arg && !bin.isBinary && !lastCache.IsEmpty())
+	if (!lastString.IsEmpty() && text.StrictEquals(lastString.Value()))
 	{
-		// we have a properly cached string
 		lastStringValue.setIndex(startFrom);
-		return lastStringValue;
+		return text;
 	}
 
 	dropCache();
 
-	if (bin.isBinary)
+	// a buffer shared with a call in progress stays untouched
+	if (!lastCache || lastCache.use_count() > 1)
 	{
-		// no need to cache binary input
-
-		lastString.Reset(arg);
-
-		// isAscii stays false: every consumer branches on isBuffer first, so computing it would be a dead O(n) scan.
-		lastStringValue.reset(bin.data, bin.size, bin.size, startFrom, true);
-
-		return lastStringValue;
+		lastCache.reset(new char[kMinCache]);
+		lastCacheCapacity = kMinCache;
 	}
 
-	// caching the string
+	// The copy stops at the last character that fits, so a result this short is complete.
+	size_t length = 0, size = 0;
+	check(env, napi_get_value_string_utf8(env, text, lastCache.get(), lastCacheCapacity, &size));
+	const bool complete = size + 4 < lastCacheCapacity;
 
-	auto t = arg->ToString(Nan::GetCurrentContext());
-	if (t.IsEmpty())
-	{
-		// do not process bad strings
-		lastStringValue.isBad = true;
-		return lastStringValue;
-	}
-
-	lastString.Reset(arg);
-
-	auto isolate = v8::Isolate::GetCurrent();
-
-	auto s = t.ToLocalChecked();
 	// length validation walks UTF-16 code units, so lastIndex must be bounded by
-	// the UTF-16 length (s->Length(), O(1)) — not the UTF-8 byte length, which is
-	// larger for non-ASCII and would let an out-of-range lastIndex read past the buffer.
-	auto argLength = static_cast<size_t>(s->Length());
+	// the UTF-16 length — not the UTF-8 byte length, which is larger for
+	// non-ASCII and would let an out-of-range lastIndex read past the buffer.
+	if (complete && size <= kMaxCountedSize)
+	{
+		length = getUtf16Length(lastCache.get(), lastCache.get() + size);
+	}
+	else
+	{
+		check(env, napi_get_value_string_utf16(env, text, nullptr, 0, &length));
+	}
+
+	if (!complete)
+	{
+		check(env, napi_get_value_string_utf8(env, text, nullptr, 0, &size));
+		lastCache.reset(new char[size + 1]);
+		lastCacheCapacity = size + 1;
+		check(env, napi_get_value_string_utf8(env, text, lastCache.get(), lastCacheCapacity, &size));
+	}
+
 	// Pure ASCII iff the UTF-16 length equals the UTF-8 byte length: any
 	// non-ASCII char makes the byte count strictly larger.
-	bool isAscii = argLength == utf8Length(s, isolate);
+	lastStringValue.reset(lastCache.get(), size, length, startFrom, false, size == length);
 
-	auto buffer = node::Buffer::New(isolate, s).ToLocalChecked();
-	lastCache.Reset(buffer);
-
-	auto argSize = node::Buffer::Length(buffer);
-	lastStringValue.reset(node::Buffer::Data(buffer), argSize, argLength, startFrom, false, isAscii);
-
-	return lastStringValue;
+	return text;
 };
 
-void WrappedRE2::doneWithLastString()
+void WrappedRE2::doneWithLastString(const Napi::Value &text, const std::shared_ptr<char[]> &cache)
 {
-	if (!lastString.IsEmpty())
+	if (lastStringValue.isBuffer || !(global || sticky) || !lastIndex)
 	{
-		static_cast<v8::PersistentBase<v8::Value> &>(lastString).SetWeak();
+		dropCache();
+		return;
 	}
-
-	if (!lastCache.IsEmpty())
+	// a re-entrant call can leave a cache that belongs to another string
+	if (lastString.IsEmpty() && !text.IsEmpty() && cache && cache == lastCache && lastStringValue.data)
 	{
-		static_cast<v8::PersistentBase<v8::Object> &>(lastCache).SetWeak();
+		lastString = Napi::Reference<Napi::Value>::New(text, 1);
 	}
 }
 

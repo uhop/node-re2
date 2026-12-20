@@ -20,25 +20,15 @@ struct SetFlags
 	bool hasIndices = false;
 };
 
-static bool parseFlags(const v8::Local<v8::Value> &arg, SetFlags &flags)
+static bool parseFlags(const Napi::Value &arg, SetFlags &flags)
 {
 	const char *data = nullptr;
 	size_t size = 0;
 	std::vector<char> buffer;
 
-	if (arg->IsString())
+	if (arg.IsString())
 	{
-		auto isolate = v8::Isolate::GetCurrent();
-		auto t = arg->ToString(Nan::GetCurrentContext());
-		if (t.IsEmpty())
-		{
-			return false;
-		}
-		auto s = t.ToLocalChecked();
-		size = utf8Length(s, isolate);
-		buffer.resize(size + 1);
-		writeUtf8(s, isolate, &buffer[0], buffer.size());
-		buffer[buffer.size() - 1] = '\0';
+		size = readUtf8(arg, buffer);
 		data = &buffer[0];
 	}
 	else
@@ -121,137 +111,88 @@ static std::string flagsToString(const SetFlags &flags)
 	return result;
 }
 
-static bool collectIterable(const v8::Local<v8::Value> &input, std::vector<v8::Local<v8::Value>> &items)
+static bool collectIterable(const Napi::Value &input, std::vector<Napi::Value> &items)
 {
-	auto context = Nan::GetCurrentContext();
-	auto isolate = v8::Isolate::GetCurrent();
+	auto env = input.Env();
 
-	if (input->IsArray())
+	if (input.IsArray())
 	{
-		auto array = v8::Local<v8::Array>::Cast(input);
-		auto length = array->Length();
+		auto array = input.As<Napi::Array>();
+		auto length = array.Length();
 		items.reserve(length);
 		for (uint32_t i = 0; i < length; ++i)
 		{
-			auto maybe = Nan::Get(array, i);
-			if (maybe.IsEmpty())
-			{
-				return false;
-			}
-			items.push_back(maybe.ToLocalChecked());
+			items.push_back(array.Get(i));
 		}
 		return true;
 	}
 
-	auto maybeObject = input->ToObject(context);
-	if (maybeObject.IsEmpty())
+	if (input.IsUndefined() || input.IsNull())
 	{
 		return false;
 	}
-	auto object = maybeObject.ToLocalChecked();
+	auto object = input.ToObject();
 
-	auto maybeIteratorFn = object->Get(context, v8::Symbol::GetIterator(isolate));
-	if (maybeIteratorFn.IsEmpty())
-	{
-		return false;
-	}
-	auto iteratorFn = maybeIteratorFn.ToLocalChecked();
-	if (!iteratorFn->IsFunction())
+	auto iteratorFn = object.Get(Napi::Symbol::WellKnown(env, "iterator"));
+	if (!iteratorFn.IsFunction())
 	{
 		return false;
 	}
 
-	auto maybeIterator = iteratorFn.As<v8::Function>()->Call(context, object, 0, nullptr);
-	if (maybeIterator.IsEmpty())
+	auto iterator = iteratorFn.As<Napi::Function>().Call(object, {});
+	if (!iterator.IsObject())
 	{
 		return false;
 	}
-	auto iterator = maybeIterator.ToLocalChecked();
-	if (!iterator->IsObject())
-	{
-		return false;
-	}
-
-	auto nextKey = Nan::New("next").ToLocalChecked();
-	auto valueKey = Nan::New("value").ToLocalChecked();
-	auto doneKey = Nan::New("done").ToLocalChecked();
 
 	for (;;)
 	{
-		auto maybeNext = Nan::Get(iterator.As<v8::Object>(), nextKey);
-		if (maybeNext.IsEmpty())
+		auto next = iterator.As<Napi::Object>().Get("next");
+		if (!next.IsFunction())
 		{
 			return false;
 		}
-		auto next = maybeNext.ToLocalChecked();
-		if (!next->IsFunction())
+		auto result = next.As<Napi::Function>().Call(iterator, {});
+		if (!result.IsObject())
 		{
 			return false;
 		}
-		auto maybeResult = next.As<v8::Function>()->Call(context, iterator, 0, nullptr);
-		if (maybeResult.IsEmpty())
-		{
-			return false;
-		}
-		auto result = maybeResult.ToLocalChecked();
-		if (!result->IsObject())
-		{
-			return false;
-		}
-		auto resultObj = result->ToObject(context).ToLocalChecked();
-		auto maybeDone = Nan::Get(resultObj, doneKey);
-		if (maybeDone.IsEmpty())
-		{
-			return false;
-		}
-		if (maybeDone.ToLocalChecked()->BooleanValue(isolate))
+		auto resultObj = result.As<Napi::Object>();
+		if (resultObj.Get("done").ToBoolean().Value())
 		{
 			break;
 		}
-		auto maybeValue = Nan::Get(resultObj, valueKey);
-		if (maybeValue.IsEmpty())
-		{
-			return false;
-		}
-		items.push_back(maybeValue.ToLocalChecked());
+		items.push_back(resultObj.Get("value"));
 	}
 
 	return true;
 }
 
-static bool parseAnchor(const v8::Local<v8::Value> &arg, re2::RE2::Anchor &anchor)
+static bool parseAnchor(const Napi::Value &arg, re2::RE2::Anchor &anchor)
 {
-	if (arg.IsEmpty() || arg->IsUndefined() || arg->IsNull())
+	if (arg.IsEmpty() || arg.IsUndefined() || arg.IsNull())
 	{
 		anchor = re2::RE2::UNANCHORED;
 		return true;
 	}
 
-	v8::Local<v8::Value> value = arg;
-	if (arg->IsObject() && !arg->IsString())
+	Napi::Value value = arg;
+	if (arg.IsObject())
 	{
-		auto context = Nan::GetCurrentContext();
-		auto object = arg->ToObject(context).ToLocalChecked();
-		auto maybeAnchor = Nan::Get(object, Nan::New("anchor").ToLocalChecked());
-		if (maybeAnchor.IsEmpty())
-		{
-			return false;
-		}
-		value = maybeAnchor.ToLocalChecked();
-		if (value->IsUndefined() || value->IsNull())
+		value = arg.As<Napi::Object>().Get("anchor");
+		if (value.IsUndefined() || value.IsNull())
 		{
 			anchor = re2::RE2::UNANCHORED;
 			return true;
 		}
 	}
 
-	if (!value->IsString())
+	if (!value.IsString())
 	{
 		return false;
 	}
 
-	Nan::Utf8String val(value);
-	std::string text(*val, val.length());
+	const std::string text = value.As<Napi::String>().Utf8Value();
 
 	if (text == "unanchored")
 	{
@@ -272,42 +213,30 @@ static bool parseAnchor(const v8::Local<v8::Value> &arg, re2::RE2::Anchor &ancho
 	return false;
 }
 
-static bool parseMaxMem(const v8::Local<v8::Value> &arg, int64_t &maxMem, bool &assigned)
+static bool parseMaxMem(const Napi::Value &arg, int64_t &maxMem, bool &assigned)
 {
 	assigned = false;
 
-	if (arg.IsEmpty() || arg->IsUndefined() || arg->IsNull())
+	if (arg.IsEmpty() || arg.IsUndefined() || arg.IsNull())
 	{
 		return true;
 	}
-	if (!arg->IsObject() || arg->IsString())
+	if (!arg.IsObject())
 	{
 		return true; // string-only form: anchor; no maxMem possible
 	}
 
-	auto context = Nan::GetCurrentContext();
-	auto object = arg->ToObject(context).ToLocalChecked();
-	auto maybe = Nan::Get(object, Nan::New("maxMem").ToLocalChecked());
-	if (maybe.IsEmpty())
-	{
-		return false;
-	}
-	auto value = maybe.ToLocalChecked();
-	if (value->IsUndefined() || value->IsNull())
+	auto value = arg.As<Napi::Object>().Get("maxMem");
+	if (value.IsUndefined() || value.IsNull())
 	{
 		return true;
 	}
-	if (!value->IsNumber())
+	if (!value.IsNumber())
 	{
 		return false;
 	}
 
-	auto maybeNum = value->NumberValue(context);
-	if (maybeNum.IsNothing())
-	{
-		return false;
-	}
-	double num = maybeNum.FromJust();
+	double num = value.As<Napi::Number>().DoubleValue();
 	if (!std::isfinite(num) || num < 1.0 || std::floor(num) != num)
 	{
 		return false;
@@ -324,28 +253,18 @@ static bool parseMaxMem(const v8::Local<v8::Value> &arg, int64_t &maxMem, bool &
 	return true;
 }
 
-static bool fillInput(const v8::Local<v8::Value> &arg, StrVal &str, v8::Local<v8::Object> &keepAlive)
+// the buffer owns the UTF-8 copy of a string argument
+static void fillInput(const Napi::Value &arg, StrVal &str, std::vector<char> &buffer)
 {
 	auto bin = getBinaryData(arg);
 	if (bin.isBinary)
 	{
 		str.reset(bin.data, bin.size, bin.size, 0, true);
-		return true;
+		return;
 	}
 
-	auto context = Nan::GetCurrentContext();
-	auto isolate = v8::Isolate::GetCurrent();
-	auto t = arg->ToString(context);
-	if (t.IsEmpty())
-	{
-		return false;
-	}
-	auto s = t.ToLocalChecked();
-	auto len = utf8Length(s, isolate);
-	auto buffer = node::Buffer::New(isolate, s).ToLocalChecked();
-	keepAlive = buffer;
-	str.reset(node::Buffer::Data(buffer), node::Buffer::Length(buffer), len, 0);
-	return true;
+	const size_t size = readUtf8(arg.ToString(), buffer);
+	str.reset(&buffer[0], size, size, 0);
 }
 
 static std::string anchorToString(re2::RE2::Anchor anchor)
@@ -382,43 +301,71 @@ static std::string makeCombinedSource(const std::vector<std::string> &sources)
 
 static const char setDeprecationMessage[] = "BMP patterns aren't supported by node-re2. An implicit \"u\" flag is assumed by RE2.Set. In a future major version, calling RE2.Set without the \"u\" flag may become forbidden, or cause a different behavior. Please see https://github.com/uhop/node-re2/issues/21 for more information.";
 
-NAN_METHOD(WrappedRE2Set::New)
+static void readRegExpFlags(const Napi::Object &re, SetFlags &flags)
 {
-	auto context = Nan::GetCurrentContext();
-	auto isolate = v8::Isolate::GetCurrent();
+	const std::string text = re.Get("flags").ToString().Utf8Value();
+	for (char ch : text)
+	{
+		switch (ch)
+		{
+		case 'd':
+			flags.hasIndices = true;
+			break;
+		case 'g':
+			flags.global = true;
+			break;
+		case 'i':
+			flags.ignoreCase = true;
+			break;
+		case 'm':
+			flags.multiline = true;
+			break;
+		case 's':
+			flags.dotAll = true;
+			break;
+		case 'u':
+			flags.unicode = true;
+			break;
+		case 'y':
+			flags.sticky = true;
+			break;
+		}
+	}
+}
+
+Napi::Value WrappedRE2Set::New(const Napi::CallbackInfo &info)
+{
+	auto env = info.Env();
 
 	if (!info.IsConstructCall())
 	{
-		std::vector<v8::Local<v8::Value>> parameters(info.Length());
+		std::vector<napi_value> parameters(info.Length());
 		for (size_t i = 0, n = info.Length(); i < n; ++i)
 		{
 			parameters[i] = info[i];
 		}
-		auto isolate = v8::Isolate::GetCurrent();
-		auto addonData = getAddonData(isolate);
-		if (!addonData) return;
-		auto maybeNew = Nan::NewInstance(Nan::GetFunction(addonData->re2SetTpl.Get(isolate)).ToLocalChecked(), parameters.size(), &parameters[0]);
-		if (!maybeNew.IsEmpty())
+		auto addonData = getAddonData(env);
+		if (!addonData)
 		{
-			info.GetReturnValue().Set(maybeNew.ToLocalChecked());
+			return env.Undefined();
 		}
-		return;
+		return addonData->re2SetCtor.New(parameters);
 	}
 
 	if (!info.Length())
 	{
-		return Nan::ThrowTypeError("Expected an iterable of patterns as the 1st argument.");
+		throw Napi::TypeError::New(env, "Expected an iterable of patterns as the 1st argument.");
 	}
 
 	SetFlags flags;
 	bool haveFlags = false;
 	bool flagsFromArg = false;
 
-	v8::Local<v8::Value> flagsArg;
-	v8::Local<v8::Value> optionsArg;
+	Napi::Value flagsArg;
+	Napi::Value optionsArg;
 	if (info.Length() > 1)
 	{
-		if (info[1]->IsObject() && !info[1]->IsString() && !isBinaryValue(info[1]))
+		if (info[1].IsObject() && !isBinaryValue(info[1]))
 		{
 			optionsArg = info[1];
 		}
@@ -436,7 +383,7 @@ NAN_METHOD(WrappedRE2Set::New)
 	{
 		if (!parseFlags(flagsArg, flags))
 		{
-			return Nan::ThrowTypeError("Invalid flags for RE2.Set.");
+			throw Napi::TypeError::New(env, "Invalid flags for RE2.Set.");
 		}
 		haveFlags = true;
 		flagsFromArg = true;
@@ -449,18 +396,18 @@ NAN_METHOD(WrappedRE2Set::New)
 	{
 		if (!parseAnchor(optionsArg, anchor))
 		{
-			return Nan::ThrowTypeError("Invalid anchor option for RE2.Set.");
+			throw Napi::TypeError::New(env, "Invalid anchor option for RE2.Set.");
 		}
 		if (!parseMaxMem(optionsArg, maxMem, maxMemAssigned))
 		{
-			return Nan::ThrowTypeError("Invalid maxMem option for RE2.Set: must be a positive integer.");
+			throw Napi::TypeError::New(env, "Invalid maxMem option for RE2.Set: must be a positive integer.");
 		}
 	}
 
-	std::vector<v8::Local<v8::Value>> patterns;
+	std::vector<Napi::Value> patterns;
 	if (!collectIterable(info[0], patterns))
 	{
-		return Nan::ThrowTypeError("Expected an iterable of patterns as the 1st argument.");
+		throw Napi::TypeError::New(env, "Expected an iterable of patterns as the 1st argument.");
 	}
 
 	auto mergeFlags = [&](const SetFlags &candidate) {
@@ -482,43 +429,26 @@ NAN_METHOD(WrappedRE2Set::New)
 		SetFlags patternFlags;
 		bool hasFlagsForPattern = false;
 
-		if (value->IsRegExp())
+		if (auto re2 = WrappedRE2::Unwrap(value))
 		{
-			const auto *re = v8::RegExp::Cast(*value);
-			v8::RegExp::Flags reFlags = re->GetFlags();
-			patternFlags.global = bool(reFlags & v8::RegExp::kGlobal);
-			patternFlags.ignoreCase = bool(reFlags & v8::RegExp::kIgnoreCase);
-			patternFlags.multiline = bool(reFlags & v8::RegExp::kMultiline);
-			patternFlags.dotAll = bool(reFlags & v8::RegExp::kDotAll);
-			patternFlags.unicode = bool(reFlags & v8::RegExp::kUnicode);
-			patternFlags.sticky = bool(reFlags & v8::RegExp::kSticky);
-			patternFlags.hasIndices = bool(reFlags & v8::RegExp::kHasIndices);
+			patternFlags.global = re2->global;
+			patternFlags.ignoreCase = re2->ignoreCase;
+			patternFlags.multiline = re2->multiline;
+			patternFlags.dotAll = re2->dotAll;
+			patternFlags.unicode = true;
+			patternFlags.sticky = re2->sticky;
+			patternFlags.hasIndices = re2->hasIndices;
 			hasFlagsForPattern = true;
 		}
-		else if (value->IsObject())
+		else if (isRegExp(value))
 		{
-			auto maybeObj = value->ToObject(context);
-			if (!maybeObj.IsEmpty())
-			{
-				auto obj = maybeObj.ToLocalChecked();
-				if (WrappedRE2::HasInstance(obj))
-				{
-					auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(obj);
-					patternFlags.global = re2->global;
-					patternFlags.ignoreCase = re2->ignoreCase;
-					patternFlags.multiline = re2->multiline;
-					patternFlags.dotAll = re2->dotAll;
-					patternFlags.unicode = true;
-					patternFlags.sticky = re2->sticky;
-					patternFlags.hasIndices = re2->hasIndices;
-					hasFlagsForPattern = true;
-				}
-			}
+			readRegExpFlags(value.As<Napi::Object>(), patternFlags);
+			hasFlagsForPattern = true;
 		}
 
 		if (hasFlagsForPattern && !mergeFlags(patternFlags))
 		{
-			return Nan::ThrowTypeError("All patterns in RE2.Set must use the same flags.");
+			throw Napi::TypeError::New(env, "All patterns in RE2.Set must use the same flags.");
 		}
 	}
 
@@ -526,15 +456,15 @@ NAN_METHOD(WrappedRE2Set::New)
 	{
 		switch (WrappedRE2::unicodeWarningLevel)
 		{
-	case WrappedRE2::THROW:
-			return Nan::ThrowSyntaxError(setDeprecationMessage);
+		case WrappedRE2::THROW:
+			throw Napi::SyntaxError::New(env, setDeprecationMessage);
 		case WrappedRE2::WARN:
-			printDeprecationWarning(setDeprecationMessage);
+			printDeprecationWarning(env, setDeprecationMessage);
 			break;
 		case WrappedRE2::WARN_ONCE:
 			if (!WrappedRE2::alreadyWarnedAboutUnicode.exchange(true))
 			{
-				printDeprecationWarning(setDeprecationMessage);
+				printDeprecationWarning(env, setDeprecationMessage);
 			}
 			break;
 		default:
@@ -569,58 +499,27 @@ NAN_METHOD(WrappedRE2Set::New)
 			data = bin.data;
 			source = escapeRegExp(data, size);
 		}
-		else if (value->IsRegExp())
+		else if (auto re2 = WrappedRE2::Unwrap(value))
 		{
-			const auto *re = v8::RegExp::Cast(*value);
-			auto t = re->GetSource()->ToString(context);
-			if (t.IsEmpty())
-			{
-				return;
-			}
-			auto s = t.ToLocalChecked();
-			size = utf8Length(s, isolate);
-			buffer.resize(size + 1);
-			writeUtf8(s, isolate, &buffer[0], buffer.size());
-			buffer[size] = '\0';
-			data = &buffer[0];
-			source = escapeRegExp(data, size);
-		}
-		else if (value->IsString())
-		{
-			auto t = value->ToString(context);
-			if (t.IsEmpty())
-			{
-				return;
-			}
-			auto s = t.ToLocalChecked();
-			size = utf8Length(s, isolate);
-			buffer.resize(size + 1);
-			writeUtf8(s, isolate, &buffer[0], buffer.size());
-			buffer[size] = '\0';
-			data = &buffer[0];
-			source = escapeRegExp(data, size);
-		}
-		else if (value->IsObject())
-		{
-			auto maybeObj = value->ToObject(context);
-			if (maybeObj.IsEmpty())
-			{
-				return;
-			}
-			auto obj = maybeObj.ToLocalChecked();
-			if (!WrappedRE2::HasInstance(obj))
-			{
-				return Nan::ThrowTypeError("Expected a string, Buffer, TypedArray, DataView, ArrayBuffer, SharedArrayBuffer, RegExp, or RE2 instance in the pattern list.");
-			}
-
-			auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(obj);
 			source = re2->source;
 			data = source.data();
 			size = source.size();
 		}
+		else if (isRegExp(value))
+		{
+			size = readUtf8(value.As<Napi::Object>().Get("source").ToString(), buffer);
+			data = &buffer[0];
+			source = escapeRegExp(data, size);
+		}
+		else if (value.IsString())
+		{
+			size = readUtf8(value, buffer);
+			data = &buffer[0];
+			source = escapeRegExp(data, size);
+		}
 		else
 		{
-			return Nan::ThrowTypeError("Expected a string, Buffer, TypedArray, DataView, ArrayBuffer, SharedArrayBuffer, RegExp, or RE2 instance in the pattern list.");
+			throw Napi::TypeError::New(env, "Expected a string, Buffer, TypedArray, DataView, ArrayBuffer, SharedArrayBuffer, RegExp, or RE2 instance in the pattern list.");
 		}
 
 		if (translateRegExp(data, size, flags.multiline, buffer))
@@ -636,225 +535,174 @@ NAN_METHOD(WrappedRE2Set::New)
 			{
 				error = "Invalid pattern in RE2.Set.";
 			}
-			return Nan::ThrowSyntaxError(error.c_str());
+			throw Napi::SyntaxError::New(env, error);
 		}
 		set->sources.push_back(source);
 	}
 
 	if (!set->set.Compile())
 	{
-		return Nan::ThrowError("RE2.Set could not be compiled.");
+		throw Napi::Error::New(env, "RE2.Set could not be compiled.");
 	}
 
 	set->combinedSource = makeCombinedSource(set->sources);
-	set->Wrap(info.This());
-	set.release();
+	wrapObject(info.This().As<Napi::Object>(), std::move(set));
 
-	info.GetReturnValue().Set(info.This());
+	return info.This();
 }
 
-NAN_METHOD(WrappedRE2Set::Test)
+static void throwMatchError(napi_env env, re2::RE2::Set::ErrorKind kind)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
-	if (!re2set)
+	const char *message = "RE2.Set matching failed.";
+	switch (kind)
 	{
-		info.GetReturnValue().Set(false);
-		return;
+	case re2::RE2::Set::kOutOfMemory:
+		message = "RE2.Set matching failed: out of memory.";
+		break;
+	case re2::RE2::Set::kInconsistent:
+		message = "RE2.Set matching failed: inconsistent result.";
+		break;
+	case re2::RE2::Set::kNotCompiled:
+		message = "RE2.Set matching failed: set is not compiled.";
+		break;
+	default:
+		break;
 	}
+	throw Napi::Error::New(env, message);
+}
+
+Napi::Value WrappedRE2Set::Test(const Napi::CallbackInfo &info)
+{
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::This(info);
 
 	StrVal str;
-	v8::Local<v8::Object> keepAlive;
-	if (!fillInput(info[0], str, keepAlive))
-	{
-		return;
-	}
+	std::vector<char> buffer;
+	fillInput(info[0], str, buffer);
 
 	re2::RE2::Set::ErrorInfo errorInfo{re2::RE2::Set::kNoError};
 	bool matched = re2set->set.Match(str, nullptr, &errorInfo);
 	if (!matched && errorInfo.kind != re2::RE2::Set::kNoError)
 	{
-		const char *message = "RE2.Set matching failed.";
-		switch (errorInfo.kind)
-		{
-		case re2::RE2::Set::kOutOfMemory:
-			message = "RE2.Set matching failed: out of memory.";
-			break;
-		case re2::RE2::Set::kInconsistent:
-			message = "RE2.Set matching failed: inconsistent result.";
-			break;
-		case re2::RE2::Set::kNotCompiled:
-			message = "RE2.Set matching failed: set is not compiled.";
-			break;
-		default:
-			break;
-		}
-		return Nan::ThrowError(message);
+		throwMatchError(env, errorInfo.kind);
 	}
 
-	info.GetReturnValue().Set(matched);
+	return Napi::Boolean::New(env, matched);
 }
 
-NAN_METHOD(WrappedRE2Set::Match)
+Napi::Value WrappedRE2Set::Match(const Napi::CallbackInfo &info)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
-	if (!re2set)
-	{
-		info.GetReturnValue().Set(Nan::New<v8::Array>(0));
-		return;
-	}
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::This(info);
 
 	StrVal str;
-	v8::Local<v8::Object> keepAlive;
-	if (!fillInput(info[0], str, keepAlive))
-	{
-		return;
-	}
+	std::vector<char> buffer;
+	fillInput(info[0], str, buffer);
 
 	std::vector<int> matches;
 	re2::RE2::Set::ErrorInfo errorInfo{re2::RE2::Set::kNoError};
 	bool matched = re2set->set.Match(str, &matches, &errorInfo);
 	if (!matched && errorInfo.kind != re2::RE2::Set::kNoError)
 	{
-		const char *message = "RE2.Set matching failed.";
-		switch (errorInfo.kind)
-		{
-		case re2::RE2::Set::kOutOfMemory:
-			message = "RE2.Set matching failed: out of memory.";
-			break;
-		case re2::RE2::Set::kInconsistent:
-			message = "RE2.Set matching failed: inconsistent result.";
-			break;
-		case re2::RE2::Set::kNotCompiled:
-			message = "RE2.Set matching failed: set is not compiled.";
-			break;
-		default:
-			break;
-		}
-		return Nan::ThrowError(message);
+		throwMatchError(env, errorInfo.kind);
 	}
 
 	std::sort(matches.begin(), matches.end());
-	auto result = Nan::New<v8::Array>(matches.size());
+	auto result = Napi::Array::New(env, matches.size());
 	for (size_t i = 0, n = matches.size(); i < n; ++i)
 	{
-		Nan::Set(result, i, Nan::New(matches[i]));
+		result.Set(i, Napi::Number::New(env, matches[i]));
 	}
 
-	info.GetReturnValue().Set(result);
+	return result;
 }
 
-NAN_METHOD(WrappedRE2Set::ToString)
+Napi::Value WrappedRE2Set::ToString(const Napi::CallbackInfo &info)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
-	if (!re2set)
-	{
-		info.GetReturnValue().SetEmptyString();
-		return;
-	}
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::This(info);
 
 	std::string result = "/";
 	result += re2set->combinedSource;
 	result += "/";
 	result += re2set->flags;
-	info.GetReturnValue().Set(Nan::New(result).ToLocalChecked());
+	return Napi::String::New(env, result);
 }
 
-NAN_GETTER(WrappedRE2Set::GetFlags)
+Napi::Value WrappedRE2Set::GetFlags(const Napi::CallbackInfo &info)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
-	if (!re2set)
-	{
-		info.GetReturnValue().Set(Nan::New("u").ToLocalChecked());
-		return;
-	}
-	info.GetReturnValue().Set(Nan::New(re2set->flags).ToLocalChecked());
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::Unwrap(info.This());
+	return Napi::String::New(env, re2set ? re2set->flags : "u");
 }
 
-NAN_GETTER(WrappedRE2Set::GetSources)
+Napi::Value WrappedRE2Set::GetSources(const Napi::CallbackInfo &info)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::Unwrap(info.This());
 	if (!re2set)
 	{
-		info.GetReturnValue().Set(Nan::New<v8::Array>(0));
-		return;
+		return Napi::Array::New(env);
 	}
-	auto result = Nan::New<v8::Array>(re2set->sources.size());
+	auto result = Napi::Array::New(env, re2set->sources.size());
 	for (size_t i = 0, n = re2set->sources.size(); i < n; ++i)
 	{
-		Nan::Set(result, i, Nan::New(re2set->sources[i]).ToLocalChecked());
+		result.Set(i, Napi::String::New(env, re2set->sources[i]));
 	}
-	info.GetReturnValue().Set(result);
+	return result;
 }
 
-NAN_GETTER(WrappedRE2Set::GetSource)
+Napi::Value WrappedRE2Set::GetSource(const Napi::CallbackInfo &info)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
-	if (!re2set)
-	{
-		info.GetReturnValue().Set(Nan::New("(?:)").ToLocalChecked());
-		return;
-	}
-	info.GetReturnValue().Set(Nan::New(re2set->combinedSource).ToLocalChecked());
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::Unwrap(info.This());
+	return Napi::String::New(env, re2set ? re2set->combinedSource : "(?:)");
 }
 
-NAN_GETTER(WrappedRE2Set::GetSize)
+Napi::Value WrappedRE2Set::GetSize(const Napi::CallbackInfo &info)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
-	if (!re2set)
-	{
-		info.GetReturnValue().Set(0);
-		return;
-	}
-	info.GetReturnValue().Set(static_cast<uint32_t>(re2set->sources.size()));
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::Unwrap(info.This());
+	return Napi::Number::New(env, re2set ? static_cast<double>(re2set->sources.size()) : 0);
 }
 
-NAN_GETTER(WrappedRE2Set::GetAnchor)
+Napi::Value WrappedRE2Set::GetAnchor(const Napi::CallbackInfo &info)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
-	if (!re2set)
-	{
-		info.GetReturnValue().Set(Nan::New("unanchored").ToLocalChecked());
-		return;
-	}
-	info.GetReturnValue().Set(Nan::New(anchorToString(re2set->anchor)).ToLocalChecked());
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::Unwrap(info.This());
+	return Napi::String::New(env, re2set ? anchorToString(re2set->anchor) : "unanchored");
 }
 
-NAN_GETTER(WrappedRE2Set::GetMaxMem)
+Napi::Value WrappedRE2Set::GetMaxMem(const Napi::CallbackInfo &info)
 {
-	auto re2set = Nan::ObjectWrap::Unwrap<WrappedRE2Set>(info.This());
-	if (!re2set)
-	{
-		info.GetReturnValue().Set(0);
-		return;
-	}
-	info.GetReturnValue().Set(Nan::New<v8::Number>(static_cast<double>(re2set->maxMem)));
+	auto env = info.Env();
+	auto re2set = WrappedRE2Set::Unwrap(info.This());
+	return Napi::Number::New(env, re2set ? static_cast<double>(re2set->maxMem) : 0);
 }
 
-v8::Local<v8::Function> WrappedRE2Set::Init()
+template <Napi::Value (*callback)(const Napi::CallbackInfo &)>
+static Napi::PropertyDescriptor method(Napi::Env env, const char *name)
 {
-	Nan::EscapableHandleScope scope;
+	return Napi::PropertyDescriptor::Value(
+		name, Napi::Function::New<callback>(env, name), static_cast<napi_property_attributes>(napi_writable | napi_configurable));
+}
 
-	auto tpl = Nan::New<v8::FunctionTemplate>(New);
-	tpl->SetClassName(Nan::New("RE2Set").ToLocalChecked());
-	auto instanceTemplate = tpl->InstanceTemplate();
-	instanceTemplate->SetInternalFieldCount(1);
+Napi::Function WrappedRE2Set::Init(Napi::Env env)
+{
+	auto ctr = Napi::Function::New<New>(env, "RE2Set");
 
-	Nan::SetPrototypeMethod(tpl, "test", Test);
-	Nan::SetPrototypeMethod(tpl, "match", Match);
-	Nan::SetPrototypeMethod(tpl, "toString", ToString);
+	ctr.Get("prototype").As<Napi::Object>().DefineProperties({
+		method<Test>(env, "test"),
+		method<Match>(env, "match"),
+		method<ToString>(env, "toString"),
+		Napi::PropertyDescriptor::Accessor<GetFlags>("flags", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetSources>("sources", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetSource>("source", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetSize>("size", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetAnchor>("anchor", napi_configurable),
+		Napi::PropertyDescriptor::Accessor<GetMaxMem>("maxMem", napi_configurable),
+	});
 
-	Nan::SetAccessor(instanceTemplate, Nan::New("flags").ToLocalChecked(), GetFlags);
-	Nan::SetAccessor(instanceTemplate, Nan::New("sources").ToLocalChecked(), GetSources);
-	Nan::SetAccessor(instanceTemplate, Nan::New("source").ToLocalChecked(), GetSource);
-	Nan::SetAccessor(instanceTemplate, Nan::New("size").ToLocalChecked(), GetSize);
-	Nan::SetAccessor(instanceTemplate, Nan::New("anchor").ToLocalChecked(), GetAnchor);
-	Nan::SetAccessor(instanceTemplate, Nan::New("maxMem").ToLocalChecked(), GetMaxMem);
-
-	auto isolate = v8::Isolate::GetCurrent();
-	auto data = getAddonData(isolate);
-	if (data)
-	{
-		data->re2SetTpl.Reset(tpl);
-	}
-	return scope.Escape(Nan::GetFunction(tpl).ToLocalChecked());
+	getAddonData(env)->re2SetCtor = Napi::Persistent(ctr);
+	return ctr;
 }

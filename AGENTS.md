@@ -1,6 +1,6 @@
 # AGENTS.md — node-re2
 
-> `node-re2` provides Node.js bindings for [RE2](https://github.com/google/re2): a fast, safe alternative to backtracking regular expression engines. The npm package name is `re2`. It is a C++ native addon built with `node-gyp` and `nan`.
+> `node-re2` provides Node.js bindings for [RE2](https://github.com/google/re2): a fast, safe alternative to backtracking regular expression engines. The npm package name is `re2`. It is a C++ native addon built with `node-gyp` and Node-API (`node-addon-api`).
 
 For project structure, module dependencies, and the architecture overview see [ARCHITECTURE.md](./ARCHITECTURE.md).
 For detailed usage docs see the [README](./README.md) and the [wiki](https://github.com/uhop/node-re2/wiki).
@@ -17,7 +17,7 @@ npm install
 
 If the native addon fails to download a prebuilt artifact, it builds locally via `node-gyp`.
 
-**Supported Node.js versions:** every non-EOL release (active LTS + current); the `engines` field is the source of truth for the exact floor and also pins the minimum patches `node-gyp` 13 requires. Native (`nan`) addon — Node.js only, no Bun/Deno.
+**Supported Node.js versions:** every non-EOL release (active LTS + current); the `engines` field is the source of truth for the exact floor and also pins the minimum patches `node-gyp` 13 requires. Node-API addon, tested on Node.js only — no Bun/Deno.
 
 ## Commands
 
@@ -47,7 +47,7 @@ node-re2/
 │   ├── addon.cc          # Node.js addon initialization, method registration
 │   ├── wrapped_re2.h     # WrappedRE2 class definition (core C++ wrapper)
 │   ├── wrapped_re2_set.h # WrappedRE2Set class definition (RE2.Set wrapper)
-│   ├── isolate_data.h    # Per-isolate data struct for thread-safe addon state
+│   ├── addon_data.h      # Per-environment data struct for thread-safe addon state
 │   ├── new.cc            # Constructor: parse pattern/flags, create RE2 instance
 │   ├── exec.cc           # RE2.prototype.exec() implementation
 │   ├── test.cc           # RE2.prototype.test() implementation
@@ -81,7 +81,7 @@ node-re2/
 - **No transpilation** — JavaScript code runs directly.
 - **C++ code** uses tabs for indentation, 4-wide. JavaScript uses 2-space indentation.
 - **Prettier** for JS/TS formatting (see `.prettierrc`): 80 char width, single quotes, no bracket spacing, no trailing commas, arrow parens "avoid".
-- **nan** (Native Abstractions for Node.js) for the C++ addon API.
+- **Node-API** via `node-addon-api`, with C++ exceptions, for the C++ addon API. No V8 or Node.js C++ headers: the binary must stay ABI-stable across Node.js versions.
 - Semicolons are enforced by Prettier (default `semi: true`).
 - Imports use `require()` syntax in source, `import` in tests (`.mjs`).
 
@@ -99,7 +99,7 @@ node-re2/
 ## Architecture
 
 - `re2.js` is the main entry point. It loads the native C++ addon from `build/Release/re2.node` and sets up `Symbol.match`, `Symbol.search`, `Symbol.replace`, `Symbol.split`, and `Symbol.matchAll` on the prototype.
-- The C++ addon (`lib/*.cc`) wraps Google's RE2 library via nan. Each RegExp method has its own `.cc` file.
+- The C++ addon (`lib/*.cc`) wraps Google's RE2 library via `node-addon-api`. Each RegExp method has its own `.cc` file.
 - `lib/new.cc` handles construction: parsing patterns, translating RegExp syntax to RE2 syntax (via `lib/pattern.cc`), and creating the underlying `re2::RE2` instance.
 - `lib/pattern.cc` translates JavaScript RegExp features to RE2 equivalents. General_Category and Script are mapped to RE2-native names (`\p{Letter}` → `\p{L}`, `\p{Script=Latin}` → `\p{Latin}`); binary properties (Emoji, Alphabetic, ASCII, ID_Start, …) and Script_Extensions are expanded inline to codepoint-range character classes using tables in `lib/unicode_properties.h`. The full accepted set matches [MDN's Unicode character class escape reference](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Regular_expressions/Unicode_character_class_escape) (excluding `v`-flag Properties of Strings). Tables are auto-generated from `@unicode/unicode-17.0.0` via `node scripts/gen-unicode-properties.mjs`.
 - `lib/set.cc` implements `RE2.Set` for multi-pattern matching using `re2::RE2::Set`.
@@ -137,10 +137,10 @@ test('example', t => {
 
 ## Releasing
 
-This project follows the generic `/release-check` checklist plus native-addon steps it does not cover. The version-bump commit also resets `artifactHashes` to `{}` (`npm pkg set artifactHashes='{}' --json`): the hashes belong to the publish, not the tag, and an empty bag makes no false claim — a stale bag from the previous release would, and an absent key would disable verification altogether (`install-from-cache` skips the check when there is no bag). Push the version tag (`X.Y.Z`, no `v` prefix) first: `.github/workflows/build.yml` triggers on the tag — it auto-creates the GitHub release and builds + uploads a prebuilt `re2.node` for every cell of its build matrix (each OS/arch × each supported Node version) as a brotli `.br` asset via `npm run save-to-github`, each with a build-provenance attestation. Run `npm publish` only after **all** assets are uploaded: the `prepublishOnly` hook (`hash-github-cache --write`) hashes the release's assets and stamps the `artifactHashes` map into `package.json`, which `install-from-cache` verifies downloads against. Commit the stamped `package.json` after the release. The tag therefore never carries its own release's hashes: a git install of a tag (`npm install uhop/node-re2#X.Y.Z`) downloads the binary, fails verification, and builds from source by design — the npm tarball is the verified artifact. Automating the round-trip is deferred to the N-API build overhaul.
+This project follows the generic `/release-check` checklist plus native-addon steps it does not cover. The version-bump commit also resets `artifactHashes` to `{}` (`npm pkg set artifactHashes='{}' --json`): the hashes belong to the publish, not the tag, and an empty bag makes no false claim — a stale bag from the previous release would, and an absent key would disable verification altogether (`install-from-cache` skips the check when there is no bag). Push the version tag (`X.Y.Z`, no `v` prefix) first: `.github/workflows/build.yml` triggers on the tag — it auto-creates the GitHub release and builds + uploads a prebuilt `re2.node` for every cell of its build matrix (each OS/arch; one Node-API binary serves every supported Node version) as a brotli `.br` asset via `npm run save-to-github`, each with a build-provenance attestation. Run `npm publish` only after **all** assets are uploaded: the `prepublishOnly` hook (`hash-github-cache --write`) hashes the release's assets and stamps the `artifactHashes` map into `package.json`, which `install-from-cache` verifies downloads against. Commit the stamped `package.json` after the release. The tag therefore never carries its own release's hashes: a git install of a tag (`npm install uhop/node-re2#X.Y.Z`) downloads the binary, fails verification, and builds from source by design — the npm tarball is the verified artifact. Automating the round-trip is deferred.
 
 - **Vendored code:** before a release, check that `vendor/re2` and `vendor/abseil-cpp` sit on their upstream's latest release tag: compare `git -C vendor/re2 describe --tags` with `gh api repos/google/re2/releases/latest --jq .tag_name`, and the same for `abseil/abseil-cpp`. A bump can change Abseil's file list, so reconcile `binding.gyp` after one.
-- **Verify** the release at <https://github.com/uhop/node-re2/releases> carries one asset per matrix cell. `build.yml`'s matrix is the source of truth for which platforms and Node versions ship — cross-check the asset list against it, not against a fixed count.
+- **Verify** the release at <https://github.com/uhop/node-re2/releases> carries one asset per matrix cell. `build.yml`'s matrix is the source of truth for which platforms ship — cross-check the asset list against it, not against a fixed count.
 - **Recovery:** for a transient/system failure, re-run the failed jobs; for a real failure, delete the release and its tag, fix, then re-tag to trigger a fresh build.
 
 Windows and macOS binaries are produced only in CI, so this release build is the real cross-platform validation — e.g. after a `vendor/abseil-cpp` bump that required reconciling the `binding.gyp` source list.

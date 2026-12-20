@@ -19,7 +19,7 @@ It also provides `String`-based regular expression methods. The constructor acce
 
 It can work with binary data directly &mdash; [Node.js Buffers](https://nodejs.org/api/buffer.html), typed arrays, `DataView`, `ArrayBuffer`, `SharedArrayBuffer` &mdash; reducing overhead and making processing of long files fast.
 
-The project is a C++ addon built with [nan](https://github.com/nodejs/nan). It cannot be used in web browsers.
+The project is a C++ addon built with [Node-API](https://nodejs.org/api/n-api.html). It cannot be used in web browsers.
 All documentation is in this README and in the [wiki](https://github.com/uhop/node-re2/wiki) &mdash; browse the [index](https://github.com/uhop/node-re2/wiki/Home), or [search it](https://uhop.github.io/wiki-search/app/?wiki=uhop/node-re2) by name.
 
 ## Why use node-re2?
@@ -233,7 +233,7 @@ See the wiki for notes on [yarn](https://github.com/uhop/node-re2/wiki/Using-wit
 
 ### Supported Node.js versions
 
-`re2` supports every non-EOL Node.js release &mdash; current and active LTS lines. As a native (`nan`) addon it runs on Node.js only, not Bun or Deno. The authoritative supported range is the `engines` field in `package.json`; it also pins the minimum patch releases the build toolchain ([`node-gyp`](https://github.com/nodejs/node-gyp) 13) requires. Check `engines` for the exact floor rather than a version repeated here.
+`re2` supports every non-EOL Node.js release &mdash; current and active LTS lines. As a native Node-API addon it is tested on Node.js only, not Bun or Deno. The authoritative supported range is the `engines` field in `package.json`; it also pins the minimum patch releases the build toolchain ([`node-gyp`](https://github.com/nodejs/node-gyp) 13) requires. Check `engines` for the exact floor rather than a version repeated here.
 
 ### Install scripts (npm 12+)
 

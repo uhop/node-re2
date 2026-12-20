@@ -1,20 +1,22 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <string>
-#include <nan.h>
+#include <napi.h>
 #include <re2/re2.h>
 
-#include "./isolate_data.h"
+#include "./addon_data.h"
+#include "./util.h"
 
 struct StrVal
 {
 	char *data;
 	size_t size, length;
 	size_t index, byteIndex;
-	bool isBuffer, isValidIndex, isBad, isAscii;
+	bool isBuffer, isValidIndex, isAscii;
 
-	StrVal() : data(NULL), size(0), length(0), index(0), byteIndex(0), isBuffer(false), isValidIndex(false), isBad(false), isAscii(false) {}
+	StrVal() : data(NULL), size(0), length(0), index(0), byteIndex(0), isBuffer(false), isValidIndex(false), isAscii(false) {}
 
 	operator re2::StringPiece() const { return re2::StringPiece(data, size); }
 
@@ -23,7 +25,7 @@ struct StrVal
 
 	void clear()
 	{
-		isBad = isBuffer = isValidIndex = isAscii = false;
+		isBuffer = isValidIndex = isAscii = false;
 		size = length = index = byteIndex = 0;
 		data = nullptr;
 	}
@@ -36,35 +38,34 @@ struct BinaryData
 	bool isBinary;
 };
 
-// #233: bare (Shared)ArrayBuffers used to fall through to ToString() and match
-// "[object ArrayBuffer]"; views only worked because Buffer's C++ API takes any
-// ArrayBufferView — this makes the accepted set deliberate.
-inline BinaryData getBinaryData(const v8::Local<v8::Value> &arg)
+inline bool isSharedArrayBuffer(const Napi::Value &arg)
 {
-	char *data = nullptr;
+	auto data = getAddonData(arg.Env());
+	return data && !data->sharedArrayBuffer.IsEmpty() && arg.As<Napi::Object>().InstanceOf(data->sharedArrayBuffer.Value());
+}
+
+// #233: bare (Shared)ArrayBuffers used to fall through to ToString() and match
+// "[object ArrayBuffer]" — this makes the accepted set deliberate.
+// for a caller that already knows the argument is an object
+inline BinaryData getBinaryObjectData(const Napi::Value &arg)
+{
+	napi_env env = arg.Env();
+	void *data = nullptr;
 	size_t size = 0;
-	if (node::Buffer::HasInstance(arg))
+	// Node.js reports every ArrayBufferView as a buffer: Buffer, TypedArray, DataView.
+	if (arg.IsBuffer())
 	{
-		data = node::Buffer::Data(arg);
-		size = node::Buffer::Length(arg);
+		check(env, napi_get_buffer_info(env, arg, &data, &size));
 	}
-	else if (arg->IsArrayBufferView())
+	else if (arg.IsArrayBuffer())
 	{
-		auto view = arg.As<v8::ArrayBufferView>();
-		data = static_cast<char *>(view->Buffer()->Data()) + view->ByteOffset();
-		size = view->ByteLength();
+		check(env, napi_get_arraybuffer_info(env, arg, &data, &size));
 	}
-	else if (arg->IsArrayBuffer())
+	else if (isSharedArrayBuffer(arg))
 	{
-		auto buffer = arg.As<v8::ArrayBuffer>();
-		data = static_cast<char *>(buffer->Data());
-		size = buffer->ByteLength();
-	}
-	else if (arg->IsSharedArrayBuffer())
-	{
-		auto buffer = arg.As<v8::SharedArrayBuffer>();
-		data = static_cast<char *>(buffer->Data());
-		size = buffer->ByteLength();
+		// Node-API reads a SharedArrayBuffer directly only in newer versions
+		auto view = getAddonData(env)->uint8Array.New({arg});
+		check(env, napi_get_buffer_info(env, view, &data, &size));
 	}
 	else
 	{
@@ -78,15 +79,24 @@ inline BinaryData getBinaryData(const v8::Local<v8::Value> &arg)
 		data = empty;
 		size = 0;
 	}
-	return {data, size, true};
+	return {static_cast<char *>(data), size, true};
 }
 
-inline bool isBinaryValue(const v8::Local<v8::Value> &arg)
+inline BinaryData getBinaryData(const Napi::Value &arg)
 {
-	return arg->IsArrayBufferView() || arg->IsArrayBuffer() || arg->IsSharedArrayBuffer();
+	if (arg.Type() != napi_object)
+	{
+		return {nullptr, 0, false};
+	}
+	return getBinaryObjectData(arg);
 }
 
-class WrappedRE2 : public Nan::ObjectWrap
+inline bool isBinaryValue(const Napi::Value &arg)
+{
+	return arg.Type() == napi_object && (arg.IsBuffer() || arg.IsArrayBuffer() || isSharedArrayBuffer(arg));
+}
+
+class WrappedRE2
 {
 private:
 	WrappedRE2(
@@ -109,47 +119,55 @@ private:
 						 lastIndex(0),
 						 hasNonWordBoundary(pattern.find("\\B") != re2::StringPiece::npos) {}
 
-	static NAN_METHOD(New);
-	static NAN_METHOD(ToString);
+	static Napi::Value New(const Napi::CallbackInfo &info);
+	static Napi::Value ToString(const Napi::CallbackInfo &info);
 
-	static NAN_GETTER(GetSource);
-	static NAN_GETTER(GetFlags);
-	static NAN_GETTER(GetGlobal);
-	static NAN_GETTER(GetIgnoreCase);
-	static NAN_GETTER(GetMultiline);
-	static NAN_GETTER(GetDotAll);
-	static NAN_GETTER(GetUnicode);
-	static NAN_GETTER(GetSticky);
-	static NAN_GETTER(GetHasIndices);
-	static NAN_GETTER(GetLastIndex);
-	static NAN_SETTER(SetLastIndex);
-	static NAN_GETTER(GetInternalSource);
+	static Napi::Value GetSource(const Napi::CallbackInfo &info);
+	static Napi::Value GetFlags(const Napi::CallbackInfo &info);
+	static Napi::Value GetGlobal(const Napi::CallbackInfo &info);
+	static Napi::Value GetIgnoreCase(const Napi::CallbackInfo &info);
+	static Napi::Value GetMultiline(const Napi::CallbackInfo &info);
+	static Napi::Value GetDotAll(const Napi::CallbackInfo &info);
+	static Napi::Value GetUnicode(const Napi::CallbackInfo &info);
+	static Napi::Value GetSticky(const Napi::CallbackInfo &info);
+	static Napi::Value GetHasIndices(const Napi::CallbackInfo &info);
+	static Napi::Value GetLastIndex(const Napi::CallbackInfo &info);
+	static void SetLastIndex(const Napi::CallbackInfo &info);
+	static Napi::Value GetInternalSource(const Napi::CallbackInfo &info);
 
 	// RegExp methods
-	static NAN_METHOD(Exec);
-	static NAN_METHOD(Test);
+	static Napi::Value Exec(const Napi::CallbackInfo &info);
+	static Napi::Value Test(const Napi::CallbackInfo &info);
 
 	// String methods
-	static NAN_METHOD(Match);
-	static NAN_METHOD(Replace);
-	static NAN_METHOD(Search);
-	static NAN_METHOD(Split);
+	static Napi::Value Match(const Napi::CallbackInfo &info);
+	static Napi::Value Replace(const Napi::CallbackInfo &info);
+	static Napi::Value Search(const Napi::CallbackInfo &info);
+	static Napi::Value Split(const Napi::CallbackInfo &info);
 
 	// strict Unicode warning support
-	static NAN_GETTER(GetUnicodeWarningLevel);
-	static NAN_SETTER(SetUnicodeWarningLevel);
+	static Napi::Value GetUnicodeWarningLevel(const Napi::CallbackInfo &info);
+	static void SetUnicodeWarningLevel(const Napi::CallbackInfo &info);
 
 public:
 	~WrappedRE2();
 
-	static v8::Local<v8::Function> Init();
+	static Napi::Function Init(Napi::Env env);
 
-	static inline bool HasInstance(v8::Local<v8::Object> object)
+	static inline WrappedRE2 *Unwrap(const Napi::Value &value)
 	{
-		auto isolate = v8::Isolate::GetCurrent();
-		auto data = getAddonData(isolate);
-		if (!data || data->re2Tpl.IsEmpty()) return false;
-		return data->re2Tpl.Get(isolate)->HasInstance(object);
+		return unwrapObject<WrappedRE2>(value);
+	}
+
+	// for methods: a wrong receiver throws, as RegExp methods do
+	static inline WrappedRE2 *This(const Napi::CallbackInfo &info)
+	{
+		auto object = Unwrap(info.This());
+		if (!object)
+		{
+			throw Napi::TypeError::New(info.Env(), "Illegal invocation");
+		}
+		return object;
 	}
 
 	enum UnicodeWarningLevels
@@ -197,34 +215,47 @@ public:
 	friend struct PrepareLastString;
 
 private:
-	Nan::Persistent<v8::Value> lastString; // weak pointer
-	Nan::Persistent<v8::Object> lastCache; // weak pointer
+	// The UTF-8 copy of the last string. It outlives a call only while a
+	// lastIndex-driven loop is in progress: Node-API has no weak reference to a string.
+	Napi::Reference<Napi::Value> lastString;
+	std::shared_ptr<char[]> lastCache;
+	size_t lastCacheCapacity = 0;
 	StrVal lastStringValue;
 
 	void dropCache();
-	const StrVal &prepareArgument(const v8::Local<v8::Value> &arg, bool ignoreLastIndex = false);
-	void doneWithLastString();
+	Napi::Value prepareArgument(const Napi::Value &arg, bool ignoreLastIndex = false);
+	void doneWithLastString(const Napi::Value &text, const std::shared_ptr<char[]> &cache);
 };
 
+// Holds its own view of the argument: a replacer function can re-enter the same RE2 object.
 struct PrepareLastString
 {
-	PrepareLastString(WrappedRE2 *re2, const v8::Local<v8::Value> &arg, bool ignoreLastIndex = false) : re2(re2) {
-		re2->prepareArgument(arg, ignoreLastIndex);
+	PrepareLastString(WrappedRE2 *re2, const Napi::Value &arg, bool ignoreLastIndex = false) : re2(re2)
+	{
+		text = re2->prepareArgument(arg, ignoreLastIndex);
+		str = re2->lastStringValue;
+		cache = re2->lastCache;
 	}
 
-	~PrepareLastString() {
-		re2->doneWithLastString();
+	~PrepareLastString()
+	{
+		re2->doneWithLastString(text, cache);
 	}
 
-	operator const StrVal&() const {
-		return re2->lastStringValue;
+	operator const StrVal &() const
+	{
+		return str;
 	}
 
-	operator StrVal&() {
-		return re2->lastStringValue;
+	operator StrVal &()
+	{
+		return str;
 	}
 
 	WrappedRE2 *re2;
+	Napi::Value text;
+	StrVal str;
+	std::shared_ptr<char[]> cache;
 };
 
 // utilities
@@ -285,35 +316,6 @@ inline size_t getUtf8CharSize(char ch, size_t remaining)
 	size_t size = getUtf8CharSize(ch);
 	return size < remaining ? size : remaining;
 }
-
-// V8 13.4 introduced Utf8LengthV2 / WriteUtf8V2; V8 14.6 removed the bare
-// Utf8Length / WriteUtf8. On older V8 (Node 22) only the bare forms exist.
-#if defined(V8_MAJOR_VERSION) && (V8_MAJOR_VERSION > 13 || \
-    (V8_MAJOR_VERSION == 13 && defined(V8_MINOR_VERSION) && V8_MINOR_VERSION >= 4))
-
-inline size_t utf8Length(v8::Local<v8::String> s, v8::Isolate *isolate)
-{
-	return s->Utf8LengthV2(isolate);
-}
-
-inline void writeUtf8(v8::Local<v8::String> s, v8::Isolate *isolate, char *buffer, size_t capacity)
-{
-	s->WriteUtf8V2(isolate, buffer, capacity);
-}
-
-#else
-
-inline size_t utf8Length(v8::Local<v8::String> s, v8::Isolate *isolate)
-{
-	return static_cast<size_t>(s->Utf8Length(isolate));
-}
-
-inline void writeUtf8(v8::Local<v8::String> s, v8::Isolate *isolate, char *buffer, size_t capacity)
-{
-	s->WriteUtf8(isolate, buffer, static_cast<int>(capacity));
-}
-
-#endif
 
 inline size_t getUtf16PositionByCounter(const char *data, size_t size, size_t from, size_t n)
 {

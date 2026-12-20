@@ -2,27 +2,21 @@
 
 #include <vector>
 
-NAN_METHOD(WrappedRE2::Match)
+Napi::Value WrappedRE2::Match(const Napi::CallbackInfo &info)
 {
+	auto env = info.Env();
 
 	// unpack arguments
 
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	if (!re2)
-	{
-		info.GetReturnValue().SetNull();
-		return;
-	}
+	auto re2 = WrappedRE2::This(info);
 
 	PrepareLastString prep(re2, info[0]);
 	StrVal& str = prep;
-	if (str.isBad) return; // throws an exception
 
 	if (!str.isValidIndex)
 	{
 		re2->lastIndex = 0;
-		info.GetReturnValue().SetNull();
-		return;
+		return env.Null();
 	}
 
 	std::vector<re2::StringPiece> groups;
@@ -59,8 +53,7 @@ NAN_METHOD(WrappedRE2::Match)
 
 		if (groups.empty())
 		{
-			info.GetReturnValue().SetNull();
-			return;
+			return env.Null();
 		}
 	}
 	else
@@ -78,8 +71,7 @@ NAN_METHOD(WrappedRE2::Match)
 		{
 			if (re2->sticky)
 				re2->lastIndex = 0;
-			info.GetReturnValue().SetNull();
-			return;
+			return env.Null();
 		}
 	}
 
@@ -87,7 +79,12 @@ NAN_METHOD(WrappedRE2::Match)
 
 	const bool needIndices = !re2->global && re2->hasIndices;
 	const size_t indexOffset = re2->sticky ? re2->lastIndex : 0;
-	auto result = Nan::New<v8::Array>(), indices = Nan::New<v8::Array>();
+	auto result = Napi::Array::New(env);
+	Napi::Array indices;
+	if (needIndices)
+	{
+		indices = Napi::Array::New(env);
+	}
 
 	if (str.isBuffer)
 	{
@@ -97,28 +94,28 @@ NAN_METHOD(WrappedRE2::Match)
 			const auto data = item.data();
 			if (data)
 			{
-				Nan::Set(result, i, Nan::CopyBuffer(data, item.size()).ToLocalChecked());
+				result.Set(i, newBuffer(env, data, item.size()));
 				if (needIndices)
 				{
-					auto pair = Nan::New<v8::Array>();
+					auto pair = Napi::Array::New(env);
 					auto offset = indexOffset + (data - str.data - byteIndex);
 					auto length = item.size();
-					Nan::Set(pair, 0, Nan::New<v8::Integer>(static_cast<int>(offset)));
-					Nan::Set(pair, 1, Nan::New<v8::Integer>(static_cast<int>(offset + length)));
-					Nan::Set(indices, i, pair);
+					pair.Set(0u, Napi::Number::New(env, static_cast<int>(offset)));
+					pair.Set(1u, Napi::Number::New(env, static_cast<int>(offset + length)));
+					indices.Set(i, pair);
 				}
 			}
 			else
 			{
-				Nan::Set(result, i, Nan::Undefined());
+				result.Set(i, env.Undefined());
 				if (needIndices)
-					Nan::Set(indices, i, Nan::Undefined());
+					indices.Set(i, env.Undefined());
 			}
 		}
 		if (!re2->global)
 		{
-			Nan::Set(result, Nan::New("index").ToLocalChecked(), Nan::New<v8::Integer>(static_cast<int>(groups[0].data() - str.data)));
-			Nan::Set(result, Nan::New("input").ToLocalChecked(), info[0]);
+			result.Set("index", Napi::Number::New(env, static_cast<int>(groups[0].data() - str.data)));
+			result.Set("input", info[0]);
 		}
 	}
 	else
@@ -129,30 +126,30 @@ NAN_METHOD(WrappedRE2::Match)
 			const auto data = item.data();
 			if (data)
 			{
-				Nan::Set(result, i, Nan::New(data, item.size()).ToLocalChecked());
+				result.Set(i, newString(env, data, item.size()));
 				if (needIndices)
 				{
-					auto pair = Nan::New<v8::Array>();
+					auto pair = Napi::Array::New(env);
 					auto offset = indexOffset + toUtf16Index(str.isAscii, str.data + byteIndex, data);
 					auto length = toUtf16Index(str.isAscii, data, data + item.size());
-					Nan::Set(pair, 0, Nan::New<v8::Integer>(static_cast<int>(offset)));
-					Nan::Set(pair, 1, Nan::New<v8::Integer>(static_cast<int>(offset + length)));
-					Nan::Set(indices, i, pair);
+					pair.Set(0u, Napi::Number::New(env, static_cast<int>(offset)));
+					pair.Set(1u, Napi::Number::New(env, static_cast<int>(offset + length)));
+					indices.Set(i, pair);
 				}
 			}
 			else
 			{
-				Nan::Set(result, i, Nan::Undefined());
+				result.Set(i, env.Undefined());
 				if (needIndices)
 				{
-					Nan::Set(indices, i, Nan::Undefined());
+					indices.Set(i, env.Undefined());
 				}
 			}
 		}
 		if (!re2->global)
 		{
-			Nan::Set(result, Nan::New("index").ToLocalChecked(), Nan::New<v8::Integer>(static_cast<int>(toUtf16Index(str.isAscii, str.data, groups[0].data()))));
-			Nan::Set(result, Nan::New("input").ToLocalChecked(), info[0]);
+			result.Set("index", Napi::Number::New(env, static_cast<int>(toUtf16Index(str.isAscii, str.data, groups[0].data()))));
+			result.Set("input", info[0]);
 		}
 	}
 
@@ -171,50 +168,40 @@ NAN_METHOD(WrappedRE2::Match)
 		const auto &groupNames = re2->regexp.CapturingGroupNames();
 		if (!groupNames.empty())
 		{
-			auto groups = Nan::New<v8::Object>();
-			Nan::SetPrototype(groups, Nan::Null());
+			auto groups = newNullObject(env);
 
 			for (auto group : groupNames)
 			{
-				auto value = Nan::Get(result, group.first);
-				if (!value.IsEmpty())
-				{
-					Nan::Set(groups, Nan::New(group.second).ToLocalChecked(), value.ToLocalChecked());
-				}
+				groups.Set(group.second, result.Get(static_cast<uint32_t>(group.first)));
 			}
 
-			Nan::Set(result, Nan::New("groups").ToLocalChecked(), groups);
+			result.Set("groups", groups);
 
 			if (re2->hasIndices)
 			{
-				auto indexGroups = Nan::New<v8::Object>();
-				Nan::SetPrototype(indexGroups, Nan::Null());
+				auto indexGroups = newNullObject(env);
 
 				for (auto group : groupNames)
 				{
-					auto value = Nan::Get(indices, group.first);
-					if (!value.IsEmpty())
-					{
-						Nan::Set(indexGroups, Nan::New(group.second).ToLocalChecked(), value.ToLocalChecked());
-					}
+					indexGroups.Set(group.second, indices.Get(static_cast<uint32_t>(group.first)));
 				}
 
-				Nan::Set(indices, Nan::New("groups").ToLocalChecked(), indexGroups);
+				indices.Set("groups", indexGroups);
 			}
 		}
 		else
 		{
-			Nan::Set(result, Nan::New("groups").ToLocalChecked(), Nan::Undefined());
+			result.Set("groups", env.Undefined());
 			if (re2->hasIndices)
 			{
-				Nan::Set(indices, Nan::New("groups").ToLocalChecked(), Nan::Undefined());
+				indices.Set("groups", env.Undefined());
 			}
 		}
 		if (re2->hasIndices)
 		{
-			Nan::Set(result, Nan::New("indices").ToLocalChecked(), indices);
+			result.Set("indices", indices);
 		}
 	}
 
-	info.GetReturnValue().Set(result);
+	return result;
 }

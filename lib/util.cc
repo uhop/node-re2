@@ -1,64 +1,39 @@
 #include "./util.h"
 
-void consoleCall(const v8::Local<v8::String> &methodName, v8::Local<v8::Value> text)
+bool isRegExp(const Napi::Value &value)
 {
-	auto context = Nan::GetCurrentContext();
-
-	auto maybeConsole = bind<v8::Object>(
-		Nan::Get(context->Global(), Nan::New("console").ToLocalChecked()),
-		[context](v8::Local<v8::Value> console) { return console->ToObject(context); });
-	if (maybeConsole.IsEmpty())
-		return;
-
-	auto console = maybeConsole.ToLocalChecked();
-
-	auto maybeMethod = bind<v8::Object>(
-		Nan::Get(console, methodName),
-		[context](v8::Local<v8::Value> method) { return method->ToObject(context); });
-	if (maybeMethod.IsEmpty())
-		return;
-
-	auto method = maybeMethod.ToLocalChecked();
-	if (!method->IsFunction())
-		return;
-
-	Nan::CallAsFunction(method, console, 1, &text);
+	if (!value.IsObject())
+	{
+		return false;
+	}
+	auto tag = getAddonData(value.Env())->objectToString.Call(value, {});
+	return tag.IsString() && tag.As<Napi::String>().Utf8Value() == "[object RegExp]";
 }
 
-void printDeprecationWarning(const char *warning)
+size_t readUtf8(const Napi::Value &text, std::vector<char> &buffer)
 {
+	napi_env env = text.Env();
+	size_t size = 0;
+	check(env, napi_get_value_string_utf8(env, text, nullptr, 0, &size));
+	buffer.resize(size + 1);
+	check(env, napi_get_value_string_utf8(env, text, &buffer[0], buffer.size(), &size));
+	buffer[size] = '\0';
+	return size;
+}
+
+void printDeprecationWarning(Napi::Env env, const char *warning)
+{
+	auto console = env.Global().Get("console");
+	if (!console.IsObject())
+	{
+		return;
+	}
+	auto method = console.As<Napi::Object>().Get("error");
+	if (!method.IsFunction())
+	{
+		return;
+	}
 	std::string prefixedWarning = "DeprecationWarning: ";
 	prefixedWarning += warning;
-	consoleCall(Nan::New("error").ToLocalChecked(), Nan::New(prefixedWarning).ToLocalChecked());
-}
-
-v8::Local<v8::String> callToString(const v8::Local<v8::Object> &object)
-{
-	auto context = Nan::GetCurrentContext();
-
-	auto maybeMethod = bind<v8::Object>(
-		Nan::Get(object, Nan::New("toString").ToLocalChecked()),
-		[context](v8::Local<v8::Value> method) { return method->ToObject(context); });
-	if (maybeMethod.IsEmpty())
-		return Nan::New("No toString() is found").ToLocalChecked();
-
-	auto method = maybeMethod.ToLocalChecked();
-	if (!method->IsFunction())
-		return Nan::New("No toString() is found").ToLocalChecked();
-
-	auto maybeResult = Nan::CallAsFunction(method, object, 0, nullptr);
-	if (maybeResult.IsEmpty())
-	{
-		return Nan::New("nothing was returned").ToLocalChecked();
-	}
-
-	auto result = maybeResult.ToLocalChecked();
-
-	if (result->IsObject())
-	{
-		return callToString(result->ToObject(context).ToLocalChecked());
-	}
-
-	Nan::Utf8String val(result->ToString(context).ToLocalChecked());
-	return Nan::New(std::string(*val, val.length())).ToLocalChecked();
+	method.As<Napi::Function>().Call(console, {Napi::String::New(env, prefixedWarning)});
 }

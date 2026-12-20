@@ -130,10 +130,14 @@
       ],
       "defines": [
         "NDEBUG",
-        "NOMINMAX"
+        "NOMINMAX",
+        "NAPI_VERSION=10",
+        "NODE_ADDON_API_DISABLE_DEPRECATED"
+      ],
+      "dependencies": [
+        "<!(node -p \"require('node-addon-api').targets\"):node_addon_api_except"
       ],
       "include_dirs": [
-        "<!(node -e \"require('nan')\")",
         "vendor/re2",
         "vendor/abseil-cpp",
       ],

@@ -1,42 +1,39 @@
 #include "./wrapped_re2.h"
 
-#include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
-NAN_GETTER(WrappedRE2::GetSource)
+Napi::Value WrappedRE2::GetSource(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().Set(Nan::New("(?:)").ToLocalChecked());
-		return;
+		return Napi::String::New(env, "(?:)");
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(Nan::New(re2->source).ToLocalChecked());
+	return Napi::String::New(env, re2->source);
 }
 
-NAN_GETTER(WrappedRE2::GetInternalSource)
+Napi::Value WrappedRE2::GetInternalSource(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().Set(Nan::New("(?:)").ToLocalChecked());
-		return;
+		return Napi::String::New(env, "(?:)");
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(Nan::New(re2->regexp.pattern()).ToLocalChecked());
+	return Napi::String::New(env, re2->regexp.pattern());
 }
 
-NAN_GETTER(WrappedRE2::GetFlags)
+Napi::Value WrappedRE2::GetFlags(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().Set(Nan::New("").ToLocalChecked());
-		return;
+		return Napi::String::New(env, "");
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
 
 	std::string flags;
 	if (re2->hasIndices)
@@ -65,123 +62,119 @@ NAN_GETTER(WrappedRE2::GetFlags)
 		flags += "y";
 	}
 
-	info.GetReturnValue().Set(Nan::New(flags).ToLocalChecked());
+	return Napi::String::New(env, flags);
 }
 
-NAN_GETTER(WrappedRE2::GetGlobal)
+Napi::Value WrappedRE2::GetGlobal(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().SetUndefined();
-		return;
+		return env.Undefined();
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(re2->global);
+	return Napi::Boolean::New(env, re2->global);
 }
 
-NAN_GETTER(WrappedRE2::GetIgnoreCase)
+Napi::Value WrappedRE2::GetIgnoreCase(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().SetUndefined();
-		return;
+		return env.Undefined();
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(re2->ignoreCase);
+	return Napi::Boolean::New(env, re2->ignoreCase);
 }
 
-NAN_GETTER(WrappedRE2::GetMultiline)
+Napi::Value WrappedRE2::GetMultiline(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().SetUndefined();
-		return;
+		return env.Undefined();
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(re2->multiline);
+	return Napi::Boolean::New(env, re2->multiline);
 }
 
-NAN_GETTER(WrappedRE2::GetDotAll)
+Napi::Value WrappedRE2::GetDotAll(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().SetUndefined();
-		return;
+		return env.Undefined();
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(re2->dotAll);
+	return Napi::Boolean::New(env, re2->dotAll);
 }
 
-NAN_GETTER(WrappedRE2::GetUnicode)
+Napi::Value WrappedRE2::GetUnicode(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	if (!WrappedRE2::Unwrap(info.This()))
 	{
-		info.GetReturnValue().SetUndefined();
-		return;
+		return env.Undefined();
 	}
 
-	info.GetReturnValue().Set(true);
+	return Napi::Boolean::New(env, true);
 }
 
-NAN_GETTER(WrappedRE2::GetSticky)
+Napi::Value WrappedRE2::GetSticky(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().SetUndefined();
-		return;
+		return env.Undefined();
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(re2->sticky);
+	return Napi::Boolean::New(env, re2->sticky);
 }
 
-NAN_GETTER(WrappedRE2::GetHasIndices)
+Napi::Value WrappedRE2::GetHasIndices(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().SetUndefined();
-		return;
+		return env.Undefined();
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(re2->hasIndices);
+	return Napi::Boolean::New(env, re2->hasIndices);
 }
 
-NAN_GETTER(WrappedRE2::GetLastIndex)
+Napi::Value WrappedRE2::GetLastIndex(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		info.GetReturnValue().SetUndefined();
-		return;
+		return env.Undefined();
 	}
-
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	info.GetReturnValue().Set(static_cast<int>(re2->lastIndex));
+	return Napi::Number::New(env, static_cast<int>(re2->lastIndex));
 }
 
-NAN_SETTER(WrappedRE2::SetLastIndex)
+void WrappedRE2::SetLastIndex(const Napi::CallbackInfo &info)
 {
-	if (!WrappedRE2::HasInstance(info.This()))
+	auto env = info.Env();
+	auto re2 = WrappedRE2::Unwrap(info.This());
+	if (!re2)
 	{
-		return Nan::ThrowTypeError("Cannot set lastIndex of an invalid RE2 object.");
+		throw Napi::TypeError::New(env, "Cannot set lastIndex of an invalid RE2 object.");
 	}
 
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	if (value->IsNumber())
+	if (info[0].IsNumber())
 	{
-		int n = value->NumberValue(Nan::GetCurrentContext()).FromMaybe(0);
-		re2->lastIndex = n <= 0 ? 0 : n;
+		const double n = info[0].As<Napi::Number>().DoubleValue();
+		const double max = std::numeric_limits<int>::max();
+		re2->lastIndex = n >= max ? static_cast<size_t>(max) : n > 0 ? static_cast<size_t>(n) : 0;
 	}
 }
 
 std::atomic<WrappedRE2::UnicodeWarningLevels> WrappedRE2::unicodeWarningLevel{WrappedRE2::NOTHING};
 
-NAN_GETTER(WrappedRE2::GetUnicodeWarningLevel)
+Napi::Value WrappedRE2::GetUnicodeWarningLevel(const Napi::CallbackInfo &info)
 {
+	auto env = info.Env();
 	std::string level;
 	switch (unicodeWarningLevel)
 	{
@@ -198,34 +191,31 @@ NAN_GETTER(WrappedRE2::GetUnicodeWarningLevel)
 		level = "nothing";
 		break;
 	}
-	info.GetReturnValue().Set(Nan::New(level).ToLocalChecked());
+	return Napi::String::New(env, level);
 }
 
-NAN_SETTER(WrappedRE2::SetUnicodeWarningLevel)
+void WrappedRE2::SetUnicodeWarningLevel(const Napi::CallbackInfo &info)
 {
-	if (value->IsString())
+	if (!info[0].IsString())
 	{
-		Nan::Utf8String s(value);
-		if (!strcmp(*s, "throw"))
-		{
-			unicodeWarningLevel = THROW;
-			return;
-		}
-		if (!strcmp(*s, "warn"))
-		{
-			unicodeWarningLevel = WARN;
-			return;
-		}
-		if (!strcmp(*s, "warnOnce"))
-		{
-			unicodeWarningLevel = WARN_ONCE;
-			alreadyWarnedAboutUnicode = false;
-			return;
-		}
-		if (!strcmp(*s, "nothing"))
-		{
-			unicodeWarningLevel = NOTHING;
-			return;
-		}
+		return;
+	}
+	const std::string level = info[0].As<Napi::String>().Utf8Value();
+	if (level == "throw")
+	{
+		unicodeWarningLevel = THROW;
+	}
+	else if (level == "warn")
+	{
+		unicodeWarningLevel = WARN;
+	}
+	else if (level == "warnOnce")
+	{
+		unicodeWarningLevel = WARN_ONCE;
+		alreadyWarnedAboutUnicode = false;
+	}
+	else if (level == "nothing")
+	{
+		unicodeWarningLevel = NOTHING;
 	}
 }

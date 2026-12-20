@@ -1,6 +1,6 @@
 # Architecture
 
-`node-re2` provides Node.js bindings for Google's [RE2](https://github.com/google/re2) regular expression engine. It is a C++ native addon built with `node-gyp` and `nan`. The `RE2` object is a drop-in replacement for `RegExp` with guaranteed linear-time matching (no ReDoS).
+`node-re2` provides Node.js bindings for Google's [RE2](https://github.com/google/re2) regular expression engine. It is a C++ native addon built with `node-gyp` and Node-API (`node-addon-api`). The `RE2` object is a drop-in replacement for `RegExp` with guaranteed linear-time matching (no ReDoS).
 
 ## Project layout
 
@@ -14,7 +14,7 @@ lib/                      # C++ source code (native addon)
 ├── addon.cc              # Node.js addon initialization, method registration
 ├── wrapped_re2.h         # WrappedRE2 class definition (core C++ wrapper)
 ├── wrapped_re2_set.h     # WrappedRE2Set class definition (RE2.Set wrapper)
-├── isolate_data.h        # Per-isolate data struct for thread-safe addon state
+├── addon_data.h          # Per-environment data struct for thread-safe addon state
 ├── new.cc                # Constructor: parse pattern/flags, create RE2 instance
 ├── exec.cc               # RE2.prototype.exec() implementation
 ├── test.cc               # RE2.prototype.test() implementation
@@ -51,6 +51,14 @@ vendor/                   # Vendored C++ dependencies (git submodules) — DO NO
 3. `re2.js` adds `Symbol.match`, `Symbol.search`, `Symbol.replace`, `Symbol.split`, and `Symbol.matchAll` to the prototype so `RE2` instances work with ES6 string methods.
 4. The `RE2` constructor can be called with or without `new` (factory mode).
 
+### Node-API constraints
+
+The addon uses only Node-API (`node-addon-api`, C++ exceptions), so one binary per platform serves every supported Node.js version. Three places work around what Node-API does not offer:
+
+- **Wrapped objects** (`util.h`). A JS object wraps a `Holder`, and a per-thread `Registry` lists the live holders. A method uses an unwrapped pointer only if the registry lists it, so a wrong receiver throws instead of being read as an `RE2`. Node-API runs finalizers from the event loop, so the registry also sweeps: it frees the native part of an object as soon as GC collects it, and a synchronous loop that creates `RE2` objects does not keep them all.
+- **String cache** (`addon.cc`). A string argument is copied to UTF-8 into a buffer the `RE2` object owns. Node-API has no weak reference to a string, so the copy outlives a call only while a `lastIndex`-driven loop is in progress (`global` or `sticky`, `lastIndex > 0`): that keeps an `exec()` loop linear.
+- **Accessors** live on the prototype, as in `RegExp`, and answer with a default for a receiver that is not an `RE2`.
+
 ### C++ addon structure
 
 Each RegExp method has its own `.cc` file for maintainability:
@@ -58,7 +66,7 @@ Each RegExp method has its own `.cc` file for maintainability:
 | File            | Purpose                                                          |
 | --------------- | ---------------------------------------------------------------- |
 | `addon.cc`      | Node.js module initialization, registers all methods/accessors   |
-| `isolate_data.h` | Per-isolate data struct (`AddonData`) for thread-safe addon state |
+| `addon_data.h`  | Per-environment data struct (`AddonData`) for thread-safe addon state |
 | `wrapped_re2.h` | `WrappedRE2` class: holds `re2::RE2*`, flags, lastIndex, source; `findMatch()` wraps every search so a `\B` match cannot land inside a character |
 | `new.cc`        | Constructor: parses pattern + flags, translates syntax, creates RE2 instance |
 | `exec.cc`       | `exec()` — find match with capture groups                       |

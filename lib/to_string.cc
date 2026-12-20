@@ -2,17 +2,13 @@
 
 #include <string>
 
-NAN_METHOD(WrappedRE2::ToString)
+Napi::Value WrappedRE2::ToString(const Napi::CallbackInfo &info)
 {
+	auto env = info.Env();
 
 	// unpack arguments
 
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	if (!re2)
-	{
-		info.GetReturnValue().SetEmptyString();
-		return;
-	}
+	auto re2 = WrappedRE2::This(info);
 
 	// actual work
 
@@ -46,5 +42,5 @@ NAN_METHOD(WrappedRE2::ToString)
 		buffer += "y";
 	}
 
-	info.GetReturnValue().Set(Nan::New(buffer).ToLocalChecked());
+	return Napi::String::New(env, buffer);
 }

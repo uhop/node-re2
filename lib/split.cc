@@ -4,46 +4,35 @@
 #include <limits>
 #include <vector>
 
-NAN_METHOD(WrappedRE2::Split)
+Napi::Value WrappedRE2::Split(const Napi::CallbackInfo &info)
 {
+	auto env = info.Env();
 
-	auto result = Nan::New<v8::Array>();
+	auto result = Napi::Array::New(env);
 
 	// unpack arguments
 
-	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
-	if (!re2)
-	{
-		Nan::Set(result, 0, info[0]);
-		info.GetReturnValue().Set(result);
-		return;
-	}
+	auto re2 = WrappedRE2::This(info);
 
 	// ECMA-262 order. The limit's conversion can run JS, so it precedes the subject's cache.
-	auto subject = info[0];
+	Napi::Value subject = info[0];
 	if (!isBinaryValue(subject))
 	{
-		auto text = subject->ToString(Nan::GetCurrentContext());
-		if (text.IsEmpty()) return; // throws an exception
-		subject = text.ToLocalChecked();
+		subject = subject.ToString();
 	}
 
 	size_t limit = std::numeric_limits<uint32_t>::max();
-	if (info.Length() > 1 && !info[1]->IsUndefined())
+	if (info.Length() > 1 && !info[1].IsUndefined())
 	{
-		auto converted = info[1]->Uint32Value(Nan::GetCurrentContext());
-		if (converted.IsNothing()) return; // throws an exception
-		limit = converted.FromJust();
+		limit = info[1].ToNumber().Uint32Value();
 		if (!limit)
 		{
-			info.GetReturnValue().Set(result);
-			return;
+			return result;
 		}
 	}
 
 	PrepareLastString prep(re2, subject);
 	StrVal& str = prep;
-	if (str.isBad) return; // throws an exception
 
 	// actual work
 
@@ -51,10 +40,9 @@ NAN_METHOD(WrappedRE2::Split)
 	{
 		if (!re2->findMatch(str, 0, 0, RE2::UNANCHORED, nullptr, 0))
 		{
-			Nan::Set(result, 0, subject);
+			result.Set(0u, subject);
 		}
-		info.GetReturnValue().Set(result);
-		return;
+		return result;
 	}
 
 	std::vector<re2::StringPiece> groups(re2->regexp.NumberOfCapturingGroups() + 1), pieces;
@@ -96,11 +84,11 @@ NAN_METHOD(WrappedRE2::Split)
 			const auto &item = pieces[i];
 			if (item.data())
 			{
-				Nan::Set(result, i, Nan::CopyBuffer(item.data(), item.size()).ToLocalChecked());
+				result.Set(i, newBuffer(env, item.data(), item.size()));
 			}
 			else
 			{
-				Nan::Set(result, i, Nan::Undefined());
+				result.Set(i, env.Undefined());
 			}
 		}
 	}
@@ -111,14 +99,14 @@ NAN_METHOD(WrappedRE2::Split)
 			const auto &item = pieces[i];
 			if (item.data())
 			{
-				Nan::Set(result, i, Nan::New(item.data(), item.size()).ToLocalChecked());
+				result.Set(i, newString(env, item.data(), item.size()));
 			}
 			else
 			{
-				Nan::Set(result, i, Nan::Undefined());
+				result.Set(i, env.Undefined());
 			}
 		}
 	}
 
-	info.GetReturnValue().Set(result);
+	return result;
 }

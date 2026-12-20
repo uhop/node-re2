@@ -2,6 +2,7 @@
 #include "./util.h"
 #include "./pattern.h"
 
+#include <cstring>
 #include <map>
 #include <memory>
 #include <string>
@@ -27,27 +28,56 @@ inline bool ensureUniqueNamedGroups(const std::map<int, std::string> &groups)
 	return true;
 }
 
-NAN_METHOD(WrappedRE2::New)
+static void parseFlags(const char *data, size_t size, bool &global, bool &ignoreCase, bool &multiline, bool &dotAll, bool &unicode, bool &sticky, bool &hasIndices)
 {
+	for (size_t i = 0; i < size; ++i)
+	{
+		switch (data[i])
+		{
+		case 'g':
+			global = true;
+			break;
+		case 'i':
+			ignoreCase = true;
+			break;
+		case 'm':
+			multiline = true;
+			break;
+		case 's':
+			dotAll = true;
+			break;
+		case 'u':
+			unicode = true;
+			break;
+		case 'y':
+			sticky = true;
+			break;
+		case 'd':
+			hasIndices = true;
+			break;
+		}
+	}
+}
+
+Napi::Value WrappedRE2::New(const Napi::CallbackInfo &info)
+{
+	auto env = info.Env();
 
 	if (!info.IsConstructCall())
 	{
 		// call a constructor and return the result
 
-		std::vector<v8::Local<v8::Value>> parameters(info.Length());
+		std::vector<napi_value> parameters(info.Length());
 		for (size_t i = 0, n = info.Length(); i < n; ++i)
 		{
 			parameters[i] = info[i];
 		}
-		auto isolate = v8::Isolate::GetCurrent();
-		auto data = getAddonData(isolate);
-		if (!data) return;
-		auto newObject = Nan::NewInstance(Nan::GetFunction(data->re2Tpl.Get(isolate)).ToLocalChecked(), parameters.size(), &parameters[0]);
-		if (!newObject.IsEmpty())
+		auto data = getAddonData(env);
+		if (!data)
 		{
-			info.GetReturnValue().Set(newObject.ToLocalChecked());
+			return env.Undefined();
 		}
-		return;
+		return data->re2Ctor.New(parameters);
 	}
 
 	// process arguments
@@ -66,21 +96,14 @@ NAN_METHOD(WrappedRE2::New)
 	bool sticky = false;
 	bool hasIndices = false;
 
-	auto context = Nan::GetCurrentContext();
 	bool needFlags = true;
 
 	if (info.Length() > 1)
 	{
-		if (info[1]->IsString())
+		if (info[1].IsString())
 		{
-			auto isolate = v8::Isolate::GetCurrent();
-			auto t = info[1]->ToString(Nan::GetCurrentContext());
-			auto s = t.ToLocalChecked();
-			size = utf8Length(s, isolate);
-			buffer.resize(size + 1);
+			size = readUtf8(info[1], buffer);
 			data = &buffer[0];
-			writeUtf8(s, isolate, data, buffer.size());
-			buffer[size] = '\0';
 		}
 		else
 		{
@@ -91,33 +114,7 @@ NAN_METHOD(WrappedRE2::New)
 				data = bin.data;
 			}
 		}
-		for (size_t i = 0; i < size; ++i)
-		{
-			switch (data[i])
-			{
-			case 'g':
-				global = true;
-				break;
-			case 'i':
-				ignoreCase = true;
-				break;
-			case 'm':
-				multiline = true;
-				break;
-			case 's':
-				dotAll = true;
-				break;
-			case 'u':
-				unicode = true;
-				break;
-			case 'y':
-				sticky = true;
-				break;
-			case 'd':
-				hasIndices = true;
-				break;
-			}
-		}
+		parseFlags(data, size, global, ignoreCase, multiline, dotAll, unicode, sticky, hasIndices);
 		size = 0;
 		needFlags = false;
 	}
@@ -133,83 +130,57 @@ NAN_METHOD(WrappedRE2::New)
 
 		source = escapeRegExp(data, size);
 	}
-	else if (info[0]->IsRegExp())
+	else if (auto re2 = WrappedRE2::Unwrap(info[0]))
 	{
-		const auto *re = v8::RegExp::Cast(*info[0]);
-
-		auto isolate = v8::Isolate::GetCurrent();
-		auto t = re->GetSource()->ToString(Nan::GetCurrentContext());
-		auto s = t.ToLocalChecked();
-		size = utf8Length(s, isolate);
+		const auto &pattern = re2->regexp.pattern();
+		size = pattern.size();
 		buffer.resize(size + 1);
 		data = &buffer[0];
-		writeUtf8(s, isolate, data, buffer.size());
-		buffer[size] = '\0';
+		memcpy(data, pattern.data(), size);
+		needConversion = false;
 
-		source = escapeRegExp(data, size);
+		source = re2->source;
 
 		if (needFlags)
 		{
-			v8::RegExp::Flags flags = re->GetFlags();
-			global = bool(flags & v8::RegExp::kGlobal);
-			ignoreCase = bool(flags & v8::RegExp::kIgnoreCase);
-			multiline = bool(flags & v8::RegExp::kMultiline);
-			dotAll = bool(flags & v8::RegExp::kDotAll);
-			unicode = bool(flags & v8::RegExp::kUnicode);
-			sticky = bool(flags & v8::RegExp::kSticky);
-			hasIndices = bool(flags & v8::RegExp::kHasIndices);
+			global = re2->global;
+			ignoreCase = re2->ignoreCase;
+			multiline = re2->multiline;
+			dotAll = re2->dotAll;
+			unicode = true;
+			sticky = re2->sticky;
+			hasIndices = re2->hasIndices;
 			needFlags = false;
 		}
 	}
-	else if (info[0]->IsObject() && !info[0]->IsString())
+	else if (isRegExp(info[0]))
 	{
-		WrappedRE2 *re2 = nullptr;
-		auto object = info[0]->ToObject(context).ToLocalChecked();
-		if (WrappedRE2::HasInstance(object))
-		{
-			re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(object);
-		}
-		if (re2)
-		{
-			const auto &pattern = re2->regexp.pattern();
-			size = pattern.size();
-			buffer.resize(size);
-			data = &buffer[0];
-			memcpy(data, pattern.data(), size);
-			needConversion = false;
+		auto re = info[0].As<Napi::Object>();
 
-			source = re2->source;
-
-			if (needFlags)
-			{
-				global = re2->global;
-				ignoreCase = re2->ignoreCase;
-				multiline = re2->multiline;
-				dotAll = re2->dotAll;
-				unicode = true;
-				sticky = re2->sticky;
-				hasIndices = re2->hasIndices;
-				needFlags = false;
-			}
+		if (needFlags)
+		{
+			std::vector<char> flags;
+			const size_t flagsSize = readUtf8(re.Get("flags").ToString(), flags);
+			parseFlags(&flags[0], flagsSize, global, ignoreCase, multiline, dotAll, unicode, sticky, hasIndices);
+			needFlags = false;
 		}
-	}
-	else if (info[0]->IsString())
-	{
-		auto isolate = v8::Isolate::GetCurrent();
-		auto t = info[0]->ToString(Nan::GetCurrentContext());
-		auto s = t.ToLocalChecked();
-		size = utf8Length(s, isolate);
-		buffer.resize(size + 1);
+
+		size = readUtf8(re.Get("source").ToString(), buffer);
 		data = &buffer[0];
-		writeUtf8(s, isolate, data, buffer.size());
-		buffer[size] = '\0';
+
+		source = escapeRegExp(data, size);
+	}
+	else if (info[0].IsString())
+	{
+		size = readUtf8(info[0], buffer);
+		data = &buffer[0];
 
 		source = escapeRegExp(data, size);
 	}
 
 	if (!data)
 	{
-		return Nan::ThrowTypeError("Expected string, Buffer, TypedArray, DataView, ArrayBuffer, SharedArrayBuffer, RegExp, or RE2 as the 1st argument.");
+		throw Napi::TypeError::New(env, "Expected string, Buffer, TypedArray, DataView, ArrayBuffer, SharedArrayBuffer, RegExp, or RE2 as the 1st argument.");
 	}
 
 	if (!unicode)
@@ -217,14 +188,14 @@ NAN_METHOD(WrappedRE2::New)
 		switch (unicodeWarningLevel)
 		{
 		case THROW:
-			return Nan::ThrowSyntaxError(deprecationMessage);
+			throw Napi::SyntaxError::New(env, deprecationMessage);
 		case WARN:
-			printDeprecationWarning(deprecationMessage);
+			printDeprecationWarning(env, deprecationMessage);
 			break;
 		case WARN_ONCE:
 			if (!alreadyWarnedAboutUnicode.exchange(true))
 			{
-				printDeprecationWarning(deprecationMessage);
+				printDeprecationWarning(env, deprecationMessage);
 			}
 			break;
 		default:
@@ -249,14 +220,13 @@ NAN_METHOD(WrappedRE2::New)
 	std::unique_ptr<WrappedRE2> re2(new WrappedRE2(re2::StringPiece(data, size), options, source, global, ignoreCase, multiline, dotAll, sticky, hasIndices));
 	if (!re2->regexp.ok())
 	{
-		return Nan::ThrowSyntaxError(re2->regexp.error().c_str());
+		throw Napi::SyntaxError::New(env, re2->regexp.error());
 	}
 	if (!ensureUniqueNamedGroups(re2->regexp.CapturingGroupNames()))
 	{
-		return Nan::ThrowSyntaxError("duplicate capture group name");
+		throw Napi::SyntaxError::New(env, "duplicate capture group name");
 	}
-	re2->Wrap(info.This());
-	re2.release();
+	wrapObject(info.This().As<Napi::Object>(), std::move(re2));
 
-	info.GetReturnValue().Set(info.This());
+	return info.This();
 }

@@ -66,7 +66,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the module map and dependency graph
 - CommonJS (`require()`/`module.exports`) in JavaScript source, ESM (`import`) in tests (`.mjs`).
 - C++ code uses tabs (4-wide indentation). JavaScript uses 2-space indentation.
 - Formatted with Prettier — see `.prettierrc` for settings.
-- C++ addon API uses nan (Native Abstractions for Node.js).
+- C++ addon API uses Node-API via `node-addon-api`.
 - Keep `re2.js` and `re2.d.ts` in sync.
 
 ## Important notes
