@@ -5,6 +5,7 @@
 #include <nan.h>
 #include <re2/re2.h>
 
+#include "./external_memory.h"
 #include "./isolate_data.h"
 
 struct StrVal
@@ -197,6 +198,7 @@ public:
 	friend struct PrepareLastString;
 
 private:
+	ExternalMemory externalMemory;
 	Nan::Persistent<v8::Value> lastString; // weak pointer
 	Nan::Persistent<v8::Object> lastCache; // weak pointer
 	StrVal lastStringValue;
@@ -209,7 +211,7 @@ private:
 struct PrepareLastString
 {
 	PrepareLastString(WrappedRE2 *re2, const v8::Local<v8::Value> &arg, bool ignoreLastIndex = false) : re2(re2) {
-		re2->prepareArgument(arg, ignoreLastIndex);
+		re2->externalMemory.reportText(re2->prepareArgument(arg, ignoreLastIndex).size);
 	}
 
 	~PrepareLastString() {
