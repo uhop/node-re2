@@ -737,7 +737,7 @@ NAN_METHOD(WrappedRE2Set::Match)
 	auto result = Nan::New<v8::Array>(matches.size());
 	for (size_t i = 0, n = matches.size(); i < n; ++i)
 	{
-		Nan::Set(result, i, Nan::New(matches[i]));
+		defineItem(result, i, Nan::New(matches[i]));
 	}
 
 	info.GetReturnValue().Set(result);
@@ -781,7 +781,7 @@ NAN_GETTER(WrappedRE2Set::GetSources)
 	auto result = Nan::New<v8::Array>(re2set->sources.size());
 	for (size_t i = 0, n = re2set->sources.size(); i < n; ++i)
 	{
-		Nan::Set(result, i, Nan::New(re2set->sources[i]).ToLocalChecked());
+		defineItem(result, i, Nan::New(re2set->sources[i]).ToLocalChecked());
 	}
 	info.GetReturnValue().Set(result);
 }

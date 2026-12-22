@@ -56,6 +56,9 @@ limit their size before you build them.
 test a validator written for `RegExp` with node-re2 before you switch. For more information, see
 [Differences that come from RE2 syntax](https://github.com/uhop/node-re2/wiki/Edge-cases#differences-that-come-from-re2-syntax).
 
+**Input that your own code changes during a call.** A failure that needs your own code to detach or
+resize the input during the call, or to modify built-in prototypes, is a bug: report it as an issue.
+
 **Calls outside the documented API.** A report that needs an undocumented call, such as a `Symbol`
 method called directly with an argument type its documentation doesn't list, describes a usage
 error. The README and `re2.d.ts` define the documented forms.

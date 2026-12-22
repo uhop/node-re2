@@ -14,7 +14,7 @@ NAN_METHOD(WrappedRE2::Split)
 	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
 	if (!re2)
 	{
-		Nan::Set(result, 0, info[0]);
+		defineItem(result, 0, info[0]);
 		info.GetReturnValue().Set(result);
 		return;
 	}
@@ -51,7 +51,7 @@ NAN_METHOD(WrappedRE2::Split)
 	{
 		if (!re2->findMatch(str, 0, 0, RE2::UNANCHORED, nullptr, 0))
 		{
-			Nan::Set(result, 0, subject);
+			defineItem(result, 0, subject);
 		}
 		info.GetReturnValue().Set(result);
 		return;
@@ -96,11 +96,11 @@ NAN_METHOD(WrappedRE2::Split)
 			const auto &item = pieces[i];
 			if (item.data())
 			{
-				Nan::Set(result, i, Nan::CopyBuffer(item.data(), item.size()).ToLocalChecked());
+				defineItem(result, i, Nan::CopyBuffer(item.data(), item.size()).ToLocalChecked());
 			}
 			else
 			{
-				Nan::Set(result, i, Nan::Undefined());
+				defineItem(result, i, Nan::Undefined());
 			}
 		}
 	}
@@ -111,11 +111,11 @@ NAN_METHOD(WrappedRE2::Split)
 			const auto &item = pieces[i];
 			if (item.data())
 			{
-				Nan::Set(result, i, Nan::New(item.data(), item.size()).ToLocalChecked());
+				defineItem(result, i, Nan::New(item.data(), item.size()).ToLocalChecked());
 			}
 			else
 			{
-				Nan::Set(result, i, Nan::Undefined());
+				defineItem(result, i, Nan::Undefined());
 			}
 		}
 	}

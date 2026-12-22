@@ -229,6 +229,17 @@ struct PrepareLastString
 
 // utilities
 
+// Unlike Nan::Set(), these never run a setter that a prototype holds.
+inline void defineItem(const v8::Local<v8::Object> &object, uint32_t index, const v8::Local<v8::Value> &value)
+{
+	object->CreateDataProperty(Nan::GetCurrentContext(), index, value).FromMaybe(false);
+}
+
+inline void defineProperty(const v8::Local<v8::Object> &object, const char *name, const v8::Local<v8::Value> &value)
+{
+	object->CreateDataProperty(Nan::GetCurrentContext(), Nan::New(name).ToLocalChecked(), value).FromMaybe(false);
+}
+
 // leaves `from` on the first character start at or past `to`, so a later call resumes the same walk
 inline size_t advanceUtf16(const char *&from, const char *to)
 {

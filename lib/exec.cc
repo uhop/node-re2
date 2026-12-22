@@ -57,27 +57,27 @@ NAN_METHOD(WrappedRE2::Exec)
 			const auto data = item.data();
 			if (data)
 			{
-				Nan::Set(result, i, Nan::CopyBuffer(data, item.size()).ToLocalChecked());
+				defineItem(result, i, Nan::CopyBuffer(data, item.size()).ToLocalChecked());
 				if (re2->hasIndices)
 				{
 					auto pair = Nan::New<v8::Array>();
 					auto offset = data - str.data - str.byteIndex;
 					auto length = item.size();
-					Nan::Set(pair, 0, Nan::New<v8::Integer>(indexOffset + static_cast<int>(offset)));
-					Nan::Set(pair, 1, Nan::New<v8::Integer>(indexOffset + static_cast<int>(offset + length)));
-					Nan::Set(indices, i, pair);
+					defineItem(pair, 0, Nan::New<v8::Integer>(indexOffset + static_cast<int>(offset)));
+					defineItem(pair, 1, Nan::New<v8::Integer>(indexOffset + static_cast<int>(offset + length)));
+					defineItem(indices, i, pair);
 				}
 			}
 			else
 			{
-				Nan::Set(result, i, Nan::Undefined());
+				defineItem(result, i, Nan::Undefined());
 				if (re2->hasIndices)
 				{
-					Nan::Set(indices, i, Nan::Undefined());
+					defineItem(indices, i, Nan::Undefined());
 				}
 			}
 		}
-		Nan::Set(result, Nan::New("index").ToLocalChecked(), Nan::New<v8::Integer>(indexOffset + static_cast<int>(groups[0].data() - str.data - str.byteIndex)));
+		defineProperty(result, "index", Nan::New<v8::Integer>(indexOffset + static_cast<int>(groups[0].data() - str.data - str.byteIndex)));
 	}
 	else
 	{
@@ -87,29 +87,29 @@ NAN_METHOD(WrappedRE2::Exec)
 			const auto data = item.data();
 			if (data)
 			{
-				Nan::Set(result, i, Nan::New(data, item.size()).ToLocalChecked());
+				defineItem(result, i, Nan::New(data, item.size()).ToLocalChecked());
 				if (re2->hasIndices)
 				{
 					auto pair = Nan::New<v8::Array>();
 					auto offset = toUtf16Index(str.isAscii, str.data + str.byteIndex, data);
 					auto length = toUtf16Index(str.isAscii, data, data + item.size());
-					Nan::Set(pair, 0, Nan::New<v8::Integer>(indexOffset + static_cast<int>(offset)));
-					Nan::Set(pair, 1, Nan::New<v8::Integer>(indexOffset + static_cast<int>(offset + length)));
-					Nan::Set(indices, i, pair);
+					defineItem(pair, 0, Nan::New<v8::Integer>(indexOffset + static_cast<int>(offset)));
+					defineItem(pair, 1, Nan::New<v8::Integer>(indexOffset + static_cast<int>(offset + length)));
+					defineItem(indices, i, pair);
 				}
 			}
 			else
 			{
-				Nan::Set(result, i, Nan::Undefined());
+				defineItem(result, i, Nan::Undefined());
 				if (re2->hasIndices)
 				{
-					Nan::Set(indices, i, Nan::Undefined());
+					defineItem(indices, i, Nan::Undefined());
 				}
 			}
 		}
-		Nan::Set(
+		defineProperty(
 			result,
-			Nan::New("index").ToLocalChecked(),
+			"index",
 			Nan::New<v8::Integer>(indexOffset +
 								  static_cast<int>(toUtf16Index(str.isAscii, str.data + str.byteIndex, groups[0].data()))));
 	}
@@ -120,7 +120,7 @@ NAN_METHOD(WrappedRE2::Exec)
 			str.isBuffer ? groups[0].data() - str.data + groups[0].size() - str.byteIndex : toUtf16Index(str.isAscii, str.data + str.byteIndex, groups[0].data() + groups[0].size());
 	}
 
-	Nan::Set(result, Nan::New("input").ToLocalChecked(), info[0]);
+	defineProperty(result, "input", info[0]);
 
 	const auto &groupNames = re2->regexp.CapturingGroupNames();
 	if (!groupNames.empty())
@@ -137,7 +137,7 @@ NAN_METHOD(WrappedRE2::Exec)
 			}
 		}
 
-		Nan::Set(result, Nan::New("groups").ToLocalChecked(), groups);
+		defineProperty(result, "groups", groups);
 
 		if (re2->hasIndices)
 		{
@@ -153,21 +153,21 @@ NAN_METHOD(WrappedRE2::Exec)
 				}
 			}
 
-			Nan::Set(indices, Nan::New("groups").ToLocalChecked(), indexGroups);
+			defineProperty(indices, "groups", indexGroups);
 		}
 	}
 	else
 	{
-		Nan::Set(result, Nan::New("groups").ToLocalChecked(), Nan::Undefined());
+		defineProperty(result, "groups", Nan::Undefined());
 		if (re2->hasIndices)
 		{
-			Nan::Set(indices, Nan::New("groups").ToLocalChecked(), Nan::Undefined());
+			defineProperty(indices, "groups", Nan::Undefined());
 		}
 	}
 
 	if (re2->hasIndices)
 	{
-		Nan::Set(result, Nan::New("indices").ToLocalChecked(), indices);
+		defineProperty(result, "indices", indices);
 	}
 
 	info.GetReturnValue().Set(result);

@@ -475,7 +475,7 @@ inline Nan::Maybe<std::string> replace(
 	}
 
 	v8::String::Utf8Value s(v8::Isolate::GetCurrent(), t.ToLocalChecked());
-	return Nan::Just(std::string(*s));
+	return Nan::Just(std::string(*s, s.length()));
 }
 
 static bool replace(
@@ -601,22 +601,27 @@ static bool replace(
 	return true;
 }
 
-static bool requiresBuffers(const v8::Local<v8::Function> &f)
+static Nan::Maybe<bool> requiresBuffers(const v8::Local<v8::Function> &f)
 {
-	auto flag(Nan::Get(f, Nan::New("useBuffers").ToLocalChecked()).ToLocalChecked());
+	auto maybeFlag = Nan::Get(f, Nan::New("useBuffers").ToLocalChecked());
+	if (maybeFlag.IsEmpty())
+	{
+		return Nan::Nothing<bool>();
+	}
+	auto flag = maybeFlag.ToLocalChecked();
 	if (flag->IsUndefined() || flag->IsNull() || flag->IsFalse())
 	{
-		return false;
+		return Nan::Just(false);
 	}
 	if (flag->IsNumber())
 	{
-		return flag->NumberValue(Nan::GetCurrentContext()).FromMaybe(0) != 0;
+		return Nan::Just(flag->NumberValue(Nan::GetCurrentContext()).FromMaybe(0) != 0);
 	}
 	if (flag->IsString())
 	{
-		return flag->ToString(Nan::GetCurrentContext()).ToLocalChecked()->Length() > 0;
+		return Nan::Just(flag->ToString(Nan::GetCurrentContext()).ToLocalChecked()->Length() > 0);
 	}
-	return true;
+	return Nan::Just(true);
 }
 
 NAN_METHOD(WrappedRE2::Replace)
@@ -628,57 +633,76 @@ NAN_METHOD(WrappedRE2::Replace)
 		return;
 	}
 
-	PrepareLastString prep(re2, info[0]);
+	// ECMA-262 order. The conversions can run JS, so they precede the subject's cache.
+	auto subject = info[0];
+	if (!isBinaryValue(subject))
+	{
+		auto text = subject->ToString(Nan::GetCurrentContext());
+		if (text.IsEmpty()) return; // throws an exception
+		subject = text.ToLocalChecked();
+	}
+
+	const bool hasReplacer = info[1]->IsFunction();
+	bool useBuffers = false;
+	auto replacement = info[1];
+	if (hasReplacer)
+	{
+		auto flag = requiresBuffers(info[1].As<v8::Function>());
+		if (flag.IsNothing()) return; // throws an exception
+		useBuffers = flag.FromJust();
+	}
+	else if (!isBinaryValue(replacement))
+	{
+		auto text = replacement->ToString(Nan::GetCurrentContext());
+		if (text.IsEmpty()) return; // throws an exception
+		replacement = node::Buffer::New(v8::Isolate::GetCurrent(), text.ToLocalChecked()).ToLocalChecked();
+	}
+
+	PrepareLastString prep(re2, subject);
 	StrVal& replacee = prep;
 	if (replacee.isBad) return; // throws an exception
 
 	if (!replacee.isValidIndex)
 	{
-		info.GetReturnValue().Set(info[0]);
+		info.GetReturnValue().Set(subject);
 		return;
 	}
 
+	const bool isBuffer = replacee.isBuffer;
 	std::string result;
 
-	if (info[1]->IsFunction())
+	if (hasReplacer)
 	{
-		auto fun = info[1].As<v8::Function>();
-		const std::unique_ptr<const Nan::Callback> cb(new Nan::Callback(fun));
-		if (!replace(re2, replacee, cb.get(), info[0], requiresBuffers(fun), result))
+		// The replacer can reuse this object, or detach or resize a binary subject.
+		StrVal own = replacee;
+		std::string bytes;
+		v8::Local<v8::Object> keepAlive;
+		if (isBuffer)
 		{
-			info.GetReturnValue().Set(info[0]);
-			return;
+			bytes.assign(own.data, own.size);
+			own.data = &bytes[0];
+		}
+		else
+		{
+			keepAlive = Nan::New(re2->lastCache);
+		}
+
+		const std::unique_ptr<const Nan::Callback> cb(new Nan::Callback(info[1].As<v8::Function>()));
+		if (!replace(re2, own, cb.get(), subject, useBuffers, result))
+		{
+			return; // throws an exception
 		}
 	}
 	else
 	{
-		const char *data;
-		size_t size;
-
-		auto bin = getBinaryData(info[1]);
-		if (bin.isBinary)
+		auto bin = getBinaryData(replacement);
+		if (!replace(re2, replacee, bin.data, bin.size, result))
 		{
-			data = bin.data;
-			size = bin.size;
-		}
-		else
-		{
-			auto t = info[1]->ToString(Nan::GetCurrentContext());
-			if (t.IsEmpty())
-				return; // throws an exception
-			auto replacer = node::Buffer::New(v8::Isolate::GetCurrent(), t.ToLocalChecked()).ToLocalChecked();
-			data = node::Buffer::Data(replacer);
-			size = node::Buffer::Length(replacer);
-		}
-
-		if (!replace(re2, replacee, data, size, result))
-		{
-			info.GetReturnValue().Set(info[0]);
-			return;
+			return; // throws an exception
 		}
 	}
 
-	if (replacee.isBuffer)
+	if (isBuffer)
 	{
 		auto buffer = Nan::CopyBuffer(result.data(), result.size());
 		if (buffer.IsEmpty())

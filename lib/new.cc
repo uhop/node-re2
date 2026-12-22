@@ -128,8 +128,11 @@ NAN_METHOD(WrappedRE2::New)
 
 	if (binPattern.isBinary)
 	{
+		// a deprecation warning can run JS, which can detach the pattern
 		size = binPattern.size;
-		data = binPattern.data;
+		buffer.assign(binPattern.data, binPattern.data + size);
+		buffer.push_back('\0');
+		data = &buffer[0];
 
 		source = escapeRegExp(data, size);
 	}
