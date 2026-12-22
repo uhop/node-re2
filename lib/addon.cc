@@ -148,34 +148,31 @@ void WrappedRE2::dropCache()
 	lastStringValue.clear();
 }
 
-const StrVal &WrappedRE2::prepareArgument(const v8::Local<v8::Value> &arg, bool ignoreLastIndex)
+// Up to these lengths a new conversion costs about as much as a cache hit.
+static constexpr size_t kSmallAscii = 1024, kSmallText = 64;
+static thread_local char smallString[kSmallAscii];
+
+StrVal &WrappedRE2::prepareArgument(const v8::Local<v8::Value> &arg, bool ignoreLastIndex)
 {
-	size_t startFrom = ignoreLastIndex ? 0 : lastIndex;
-
-	if (!lastString.IsEmpty())
-	{
-		lastString.ClearWeak();
-	}
-	if (!lastCache.IsEmpty())
-	{
-		lastCache.ClearWeak();
-	}
-
 	auto bin = getBinaryData(arg);
 
-	if (lastString == arg && !bin.isBinary && !lastCache.IsEmpty())
+	v8::Local<v8::String> s;
+	if (!bin.isBinary && !arg->ToString(Nan::GetCurrentContext()).ToLocal(&s))
 	{
-		// we have a properly cached string
-		lastStringValue.setIndex(startFrom);
-		return lastStringValue;
+		// do not process bad strings
+		smallStringValue.clear();
+		smallStringValue.isBad = true;
+		return smallStringValue;
 	}
 
-	dropCache();
+	// after the conversion, which can run JS
+	const size_t startFrom = ignoreLastIndex ? 0 : lastIndex;
 
 	if (bin.isBinary)
 	{
 		// no need to cache binary input
 
+		dropCache();
 		lastString.Reset(arg);
 
 		// isAscii stays false: every consumer branches on isBuffer first, so computing it would be a dead O(n) scan.
@@ -184,34 +181,50 @@ const StrVal &WrappedRE2::prepareArgument(const v8::Local<v8::Value> &arg, bool 
 		return lastStringValue;
 	}
 
-	// caching the string
-
-	auto t = arg->ToString(Nan::GetCurrentContext());
-	if (t.IsEmpty())
+	if (!lastCache.IsEmpty() && lastString == s)
 	{
-		// do not process bad strings
-		lastStringValue.isBad = true;
+		// we have a properly cached string
+		lastString.ClearWeak();
+		lastCache.ClearWeak();
+		lastStringValue.setIndex(startFrom);
 		return lastStringValue;
 	}
 
-	lastString.Reset(arg);
-
 	auto isolate = v8::Isolate::GetCurrent();
 
-	auto s = t.ToLocalChecked();
 	// length validation walks UTF-16 code units, so lastIndex must be bounded by
 	// the UTF-16 length (s->Length(), O(1)) — not the UTF-8 byte length, which is
 	// larger for non-ASCII and would let an out-of-range lastIndex read past the buffer.
-	auto argLength = static_cast<size_t>(s->Length());
+	const auto length = static_cast<size_t>(s->Length());
+	const auto size = utf8Length(s, isolate);
 	// Pure ASCII iff the UTF-16 length equals the UTF-8 byte length: any
 	// non-ASCII char makes the byte count strictly larger.
-	bool isAscii = argLength == utf8Length(s, isolate);
+	const bool isAscii = length == size;
 
-	auto buffer = node::Buffer::New(isolate, s).ToLocalChecked();
+	size_t limit = isAscii ? kSmallAscii : kSmallText;
+	if (startFrom)
+	{
+		// a loop over one string: converting it for each match adds up
+		limit = isAscii ? kSmallText : 0;
+	}
+
+	if (length <= limit)
+	{
+		writeText(s, isolate, smallString, size);
+		smallStringValue.reset(smallString, size, length, startFrom, false, isAscii);
+		return smallStringValue;
+	}
+
+	// caching the string
+
+	dropCache();
+	lastString.Reset(s);
+
+	auto buffer = node::Buffer::New(isolate, size).ToLocalChecked();
 	lastCache.Reset(buffer);
+	writeText(s, isolate, node::Buffer::Data(buffer), size);
 
-	auto argSize = node::Buffer::Length(buffer);
-	lastStringValue.reset(node::Buffer::Data(buffer), argSize, argLength, startFrom, false, isAscii);
+	lastStringValue.reset(node::Buffer::Data(buffer), size, length, startFrom, false, isAscii);
 
 	return lastStringValue;
 };

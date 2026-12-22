@@ -201,32 +201,38 @@ private:
 	ExternalMemory externalMemory;
 	Nan::Persistent<v8::Value> lastString; // weak pointer
 	Nan::Persistent<v8::Object> lastCache; // weak pointer
-	StrVal lastStringValue;
+	StrVal lastStringValue, smallStringValue;
 
 	void dropCache();
-	const StrVal &prepareArgument(const v8::Local<v8::Value> &arg, bool ignoreLastIndex = false);
+	StrVal &prepareArgument(const v8::Local<v8::Value> &arg, bool ignoreLastIndex = false);
 	void doneWithLastString();
 };
 
 struct PrepareLastString
 {
-	PrepareLastString(WrappedRE2 *re2, const v8::Local<v8::Value> &arg, bool ignoreLastIndex = false) : re2(re2) {
-		re2->externalMemory.reportText(re2->prepareArgument(arg, ignoreLastIndex).size);
+	PrepareLastString(WrappedRE2 *re2, const v8::Local<v8::Value> &arg, bool ignoreLastIndex = false) : re2(re2), value(re2->prepareArgument(arg, ignoreLastIndex)) {
+		re2->externalMemory.reportText(value.size);
 	}
 
 	~PrepareLastString() {
-		re2->doneWithLastString();
+		if (!isSmall()) re2->doneWithLastString();
+	}
+
+	// the next small string overwrites its bytes
+	bool isSmall() const {
+		return &value == &re2->smallStringValue;
 	}
 
 	operator const StrVal&() const {
-		return re2->lastStringValue;
+		return value;
 	}
 
 	operator StrVal&() {
-		return re2->lastStringValue;
+		return value;
 	}
 
 	WrappedRE2 *re2;
+	StrVal &value;
 };
 
 // utilities
@@ -314,6 +320,12 @@ inline void writeUtf8(v8::Local<v8::String> s, v8::Isolate *isolate, char *buffe
 	s->WriteUtf8V2(isolate, buffer, capacity);
 }
 
+// a lone surrogate becomes U+FFFD, as in Buffer.from()
+inline void writeText(v8::Local<v8::String> s, v8::Isolate *isolate, char *buffer, size_t size)
+{
+	s->WriteUtf8V2(isolate, buffer, size, v8::String::WriteFlags::kReplaceInvalidUtf8);
+}
+
 #else
 
 inline size_t utf8Length(v8::Local<v8::String> s, v8::Isolate *isolate)
@@ -326,7 +338,19 @@ inline void writeUtf8(v8::Local<v8::String> s, v8::Isolate *isolate, char *buffe
 	s->WriteUtf8(isolate, buffer, static_cast<int>(capacity));
 }
 
+inline void writeText(v8::Local<v8::String> s, v8::Isolate *isolate, char *buffer, size_t size)
+{
+	s->WriteUtf8(isolate, buffer, static_cast<int>(size), nullptr, v8::String::NO_NULL_TERMINATION | v8::String::REPLACE_INVALID_UTF8);
+}
+
 #endif
+
+inline std::string toUtf8(v8::Local<v8::String> s, v8::Isolate *isolate)
+{
+	std::string text(utf8Length(s, isolate), '\0');
+	writeText(s, isolate, &text[0], text.size());
+	return text;
+}
 
 inline size_t getUtf16PositionByCounter(const char *data, size_t size, size_t from, size_t n)
 {

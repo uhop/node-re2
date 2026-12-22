@@ -324,7 +324,7 @@ static bool parseMaxMem(const v8::Local<v8::Value> &arg, int64_t &maxMem, bool &
 	return true;
 }
 
-static bool fillInput(const v8::Local<v8::Value> &arg, StrVal &str, v8::Local<v8::Object> &keepAlive)
+static bool fillInput(const v8::Local<v8::Value> &arg, StrVal &str, std::string &text)
 {
 	auto bin = getBinaryData(arg);
 	if (bin.isBinary)
@@ -341,10 +341,8 @@ static bool fillInput(const v8::Local<v8::Value> &arg, StrVal &str, v8::Local<v8
 		return false;
 	}
 	auto s = t.ToLocalChecked();
-	auto len = utf8Length(s, isolate);
-	auto buffer = node::Buffer::New(isolate, s).ToLocalChecked();
-	keepAlive = buffer;
-	str.reset(node::Buffer::Data(buffer), node::Buffer::Length(buffer), len, 0);
+	text = toUtf8(s, isolate);
+	str.reset(&text[0], text.size(), text.size(), 0);
 	return true;
 }
 
@@ -663,8 +661,8 @@ NAN_METHOD(WrappedRE2Set::Test)
 	}
 
 	StrVal str;
-	v8::Local<v8::Object> keepAlive;
-	if (!fillInput(info[0], str, keepAlive))
+	std::string text;
+	if (!fillInput(info[0], str, text))
 	{
 		return;
 	}
@@ -704,8 +702,8 @@ NAN_METHOD(WrappedRE2Set::Match)
 	}
 
 	StrVal str;
-	v8::Local<v8::Object> keepAlive;
-	if (!fillInput(info[0], str, keepAlive))
+	std::string text;
+	if (!fillInput(info[0], str, text))
 	{
 		return;
 	}

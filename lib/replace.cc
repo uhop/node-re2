@@ -644,18 +644,18 @@ NAN_METHOD(WrappedRE2::Replace)
 
 	const bool hasReplacer = info[1]->IsFunction();
 	bool useBuffers = false;
-	auto replacement = info[1];
+	std::string replacement;
 	if (hasReplacer)
 	{
 		auto flag = requiresBuffers(info[1].As<v8::Function>());
 		if (flag.IsNothing()) return; // throws an exception
 		useBuffers = flag.FromJust();
 	}
-	else if (!isBinaryValue(replacement))
+	else if (!isBinaryValue(info[1]))
 	{
-		auto text = replacement->ToString(Nan::GetCurrentContext());
+		auto text = info[1]->ToString(Nan::GetCurrentContext());
 		if (text.IsEmpty()) return; // throws an exception
-		replacement = node::Buffer::New(v8::Isolate::GetCurrent(), text.ToLocalChecked()).ToLocalChecked();
+		replacement = toUtf8(text.ToLocalChecked(), v8::Isolate::GetCurrent());
 	}
 
 	PrepareLastString prep(re2, subject);
@@ -677,7 +677,7 @@ NAN_METHOD(WrappedRE2::Replace)
 		StrVal own = replacee;
 		std::string bytes;
 		v8::Local<v8::Object> keepAlive;
-		if (isBuffer)
+		if (isBuffer || prep.isSmall())
 		{
 			bytes.assign(own.data, own.size);
 			own.data = &bytes[0];
@@ -695,7 +695,12 @@ NAN_METHOD(WrappedRE2::Replace)
 	}
 	else
 	{
-		auto bin = getBinaryData(replacement);
+		auto bin = getBinaryData(info[1]);
+		if (!bin.isBinary)
+		{
+			bin.data = &replacement[0];
+			bin.size = replacement.size();
+		}
 		if (!replace(re2, replacee, bin.data, bin.size, result))
 		{
 			return; // throws an exception
