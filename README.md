@@ -398,6 +398,7 @@ console.log('re2_res : ' + re2_res); // prints: re2_res : abc,a,b,c
 
 ## Release history
 
+- 1.27.3 *Security fix (GHSA-q869-jw9f-fxrg): `replace()` no longer reads freed memory when its replacer function uses the same `RE2` object on another string. Dropped `RE2` objects are collected sooner, so programs that create many of them use less memory (#294). Updated RE2. Thx, [Rui Wang](https://github.com/rui-wang-8) and [Mitchy25](https://github.com/Mitchy25).*
 - 1.27.2 *Security fix (GHSA-8c7q-3287-wq7p): `replace()` with a function replacer runs in linear time on non-ASCII text, where it took quadratic time. `match()` with the `d` and `y` flags reports `indices` from the start of the input. Embedders recover the memory of freed Node.js environments (#292). Thx, [AmirWilayah](https://github.com/AmirWilayah) (ADGepuk Research) and [YT](https://github.com/magurotuna).*
 - 1.27.1 *Two DoS security fixes: `split()` on a zero-width match no longer takes quadratic time (GHSA-7gf8-v4c4-pph7), and an amplifying `replace()` template throws a `RangeError` before allocating its result (GHSA-x77q-8rq8-rq6v). `\B` no longer matches inside a multi-byte character. Thx, [AmirWilayah](https://github.com/AmirWilayah) (ADGepuk Research).*
 - 1.27.0 *Binary input beyond `Buffer`: typed arrays, `DataView`, `ArrayBuffer`, and `SharedArrayBuffer` (#233). Passing a non-`RE2` native object to the constructor throws a `TypeError` instead of crashing (thx, [theosotr](https://github.com/theosotr)).*
