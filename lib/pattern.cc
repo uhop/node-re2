@@ -10,14 +10,50 @@
 
 static char hex[] = {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F'};
 
-inline bool isUpperCaseAlpha(char ch)
+inline bool isAsciiLetter(char ch)
 {
-	return 'A' <= ch && ch <= 'Z';
+	return ('A' <= ch && ch <= 'Z') || ('a' <= ch && ch <= 'z');
 }
 
 inline bool isHexadecimal(char ch)
 {
 	return ('0' <= ch && ch <= '9') || ('A' <= ch && ch <= 'F') || ('a' <= ch && ch <= 'f');
+}
+
+// the code unit of a \uXXXX escape, or 0 without one
+static uint32_t readCodeUnit(const char *data, size_t size)
+{
+	if (size < 6 || data[0] != '\\' || data[1] != 'u')
+	{
+		return 0;
+	}
+	uint32_t unit = 0;
+	for (size_t i = 2; i < 6; ++i)
+	{
+		const char ch = data[i];
+		if (!isHexadecimal(ch))
+		{
+			return 0;
+		}
+		unit = unit * 16 + (ch <= '9' ? ch - '0' : (ch & 15) + 9);
+	}
+	return unit;
+}
+
+// the code point of two escapes that make a surrogate pair, or 0 without one
+static uint32_t readSurrogatePair(const char *data, size_t size)
+{
+	const uint32_t lead = readCodeUnit(data, size);
+	if (lead < 0xD800 || lead > 0xDBFF)
+	{
+		return 0;
+	}
+	const uint32_t trail = readCodeUnit(data + 6, size - 6);
+	if (trail < 0xDC00 || trail > 0xDFFF)
+	{
+		return 0;
+	}
+	return 0x10000 + ((lead - 0xD800) << 10) + (trail - 0xDC00);
 }
 
 static std::map<std::string, std::string> unicodeClasses = {
@@ -127,22 +163,28 @@ static void appendPropertyComplementRanges(std::string &out, const UnicodeProper
 
 static void emitProperty(std::string &out, const UnicodePropertyTable *table, bool negate, bool inCharClass)
 {
-	if (inCharClass)
+	// ECMA-262 takes the complement before it folds the case, and [^...] folds first
+	std::string ranges;
+	if (negate)
 	{
-		if (negate)
-		{
-			appendPropertyComplementRanges(out, table);
-		}
-		else
-		{
-			appendPropertyRanges(out, table);
-		}
+		appendPropertyComplementRanges(ranges, table);
 	}
 	else
 	{
-		out += negate ? "[^" : "[";
-		appendPropertyRanges(out, table);
-		out += "]";
+		appendPropertyRanges(ranges, table);
+	}
+
+	if (inCharClass)
+	{
+		out += ranges;
+	}
+	else if (ranges.empty())
+	{
+		out += "[^\\x{0}-\\x{10FFFF}]"; // \P{Any}
+	}
+	else
+	{
+		out += "[" + ranges + "]";
 	}
 }
 
@@ -192,11 +234,12 @@ bool translateRegExp(const char *data, size_t size, bool multiline, std::vector<
 					if (i + 2 < size)
 					{
 						ch = data[i + 2];
-						if (isUpperCaseAlpha(ch))
+						if (isAsciiLetter(ch))
 						{
+							const int code = ch & 31;
 							result += "\\x";
-							result += hex[((ch - '@') / 16) & 15];
-							result += hex[(ch - '@') & 15];
+							result += hex[code >> 4];
+							result += hex[code & 15];
 							i += 3;
 							changed = true;
 							continue;
@@ -206,6 +249,13 @@ bool translateRegExp(const char *data, size_t size, bool multiline, std::vector<
 					i += 2;
 					continue;
 				case 'u':
+					if (const uint32_t codePoint = readSurrogatePair(data + i, size - i))
+					{
+						appendHexRange(result, codePoint, codePoint);
+						i += 12;
+						changed = true;
+						continue;
+					}
 					if (i + 2 < size)
 					{
 						ch = data[i + 2];

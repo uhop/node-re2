@@ -127,6 +127,7 @@ test('example', t => {
 - Test file naming convention: `test-*.mjs` in `tests/`, `test-*.ts` in `ts-tests/`.
 - Tests are configured in `package.json` under the `"tape6"` section.
 - Test files should be directly executable: `node tests/test-foo.mjs`.
+- `tests/test-regexp-parity.mjs` compares `RE2` with `RegExp` on generated patterns and texts. `npm test` repeats the same cases. To search new random ones, set their number: `RE2_PARITY_RUNS=400000 node tests/test-regexp-parity.mjs`. CI does that in `tests.yml` only, never in `build.yml`. A failure prints the seed and the path that replay it.
 
 ## Key conventions
 

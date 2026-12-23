@@ -244,6 +244,18 @@ test('test_binaryProperties_negation', t => {
   t.notOk(re2.test('héllo')); // mixed: contains ASCII chars too
 });
 
+test('test_binaryProperties_negation with the i flag', t => {
+  'use strict';
+
+  // ECMA-262 takes the complement first, and b is in it
+  const matches = source => 'bB1'.match(new RE2(source, 'giu'));
+
+  t.deepEqual(matches('\\P{Uppercase}'), ['b', 'B', '1']);
+  t.deepEqual(matches('[\\P{Uppercase}]'), ['b', 'B', '1']);
+  t.deepEqual(matches('[^\\p{Uppercase}]'), ['1']);
+  t.equal(matches('\\P{Any}'), null);
+});
+
 test('test_binaryProperties_inCharClass', t => {
   'use strict';
 

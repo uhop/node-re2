@@ -39,3 +39,8 @@ jobs:
         run: npm test
       - name: Run the multi-environment test
         run: npm run test:multi-env
+      # new random cases: never in build.yml, where a failure stops a release
+      - name: Search for differences from RegExp
+        env:
+          RE2_PARITY_RUNS: 20000
+        run: node tests/test-regexp-parity.mjs
