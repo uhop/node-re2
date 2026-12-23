@@ -20,6 +20,7 @@ lib/                      # C++ source code (native addon)
 ├── exec.cc               # RE2.prototype.exec() implementation
 ├── test.cc               # RE2.prototype.test() implementation
 ├── match.cc              # RE2.prototype.match() implementation
+│   ├── offsets.cc            # RE2.prototype.offsets() implementation
 ├── replace.cc            # RE2.prototype.replace() implementation
 ├── search.cc             # RE2.prototype.search() implementation
 ├── split.cc              # RE2.prototype.split() implementation
@@ -49,7 +50,7 @@ vendor/                   # Vendored C++ dependencies (git submodules) — DO NO
 
 1. `re2.js` is the entry point. It loads the compiled C++ addon from `build/Release/re2.node`.
 2. The addon exposes an `RE2` constructor that wraps `re2::RE2` from Google's RE2 library.
-3. `re2.js` adds `Symbol.match`, `Symbol.search`, `Symbol.replace`, `Symbol.split`, and `Symbol.matchAll` to the prototype so `RE2` instances work with ES6 string methods. It also adds `matchAll()`, a generator over `exec()` for strings and bytes.
+3. `re2.js` adds `Symbol.match`, `Symbol.search`, `Symbol.replace`, `Symbol.split`, and `Symbol.matchAll` to the prototype so `RE2` instances work with ES6 string methods. It also adds `matchAll()`, a generator over `exec()` for strings and bytes, and checks the options of `offsets()` before it calls the native method.
 4. The `RE2` constructor can be called with or without `new` (factory mode).
 
 ### C++ addon structure
@@ -66,6 +67,7 @@ Each RegExp method has its own `.cc` file for maintainability:
 | `exec.cc`       | `exec()` — find match with capture groups                       |
 | `test.cc`       | `test()` — boolean match check                                  |
 | `match.cc`      | `match()` — String.prototype.match equivalent                   |
+| `offsets.cc`    | `offsets()` — positions of matches as a flat `Int32Array`       |
 | `replace.cc`    | `replace()` — substitution with string or function replacer     |
 | `search.cc`     | `search()` — find index of first match                          |
 | `split.cc`      | `split()` — split string by pattern                             |
@@ -124,6 +126,7 @@ re2.js ──→ build/Release/re2.node (compiled C++ addon)
                 │     ├── lib/exec.cc
                 │     ├── lib/test.cc
                 │     ├── lib/match.cc
+                │     ├── lib/offsets.cc
                 │     ├── lib/replace.cc
                 │     ├── lib/search.cc
                 │     ├── lib/split.cc

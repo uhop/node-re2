@@ -100,6 +100,14 @@ function test_matchAllTypes() {
   }
 }
 
+function test_offsetsTypes() {
+  const re = new RE2('a(?<b>b)c', 'g');
+  assertType<Int32Array>(re.offsets('xabcx'));
+  assertType<Int32Array>(re.offsets(Buffer.from('xabcx'), {groups: 1}));
+  assertType<Int32Array>(re.offsets('xabcx', {groups: 1, limit: 10}));
+  assertType<string[]>(re.groupNames);
+}
+
 function test_testTypes() {
   const re = new RE2('abc');
   assertType<boolean>(re.test('xabcx'));
@@ -115,7 +123,9 @@ function test_searchTypes() {
 function test_replaceTypes() {
   const re = new RE2('abc', 'g');
   assertType<string>(re.replace('xabcx', 'def'));
-  assertType<string>(re.replace('xabcx', (match: string) => match.toUpperCase()));
+  assertType<string>(
+    re.replace('xabcx', (match: string) => match.toUpperCase())
+  );
   assertType<Buffer>(re.replace(Buffer.from('xabcx'), Buffer.from('def')));
 
   function bufReplacer(match: Buffer) {
@@ -213,6 +223,7 @@ test_execBufferTypes();
 test_matchTypes();
 test_matchBufferTypes();
 test_matchAllTypes();
+test_offsetsTypes();
 test_testTypes();
 test_searchTypes();
 test_replaceTypes();

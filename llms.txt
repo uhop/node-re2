@@ -67,6 +67,7 @@ Array.from('abc'.matchAll(re));
 
 - `re.match(str)` — equivalent to `str.match(re)`.
 - `re.matchAll(str)` — equivalent to `str.matchAll(re)`; needs the `g` flag.
+- `re.offsets(input[, {groups, limit}])` — `Int32Array` of start and end pairs, with no copies of the text: the match, then `groups` groups (default 0), then the next match. `-1, -1` for a group that did not match. All matches with the `g` flag, else the first. Characters for strings, bytes for binary input. With `limit`, repeat the call until the result is empty: `lastIndex` advances as in `exec()`.
 - `re.search(str)` — equivalent to `str.search(re)`.
 - `re.replace(str, replacement)` — equivalent to `str.replace(re, replacement)`.
 - `re.split(str[, limit])` — equivalent to `str.split(re, limit)`.
@@ -78,6 +79,7 @@ Array.from('abc'.matchAll(re));
 - `re.lastIndex` — index for next match (with `g` or `y` flag).
 - `re.global`, `re.ignoreCase`, `re.multiline`, `re.dotAll`, `re.unicode`, `re.sticky`, `re.hasIndices` — boolean flag accessors.
 - `re.internalSource` — RE2-translated pattern (for debugging).
+- `re.groupNames` — group names by group number; empty strings for the whole match and unnamed groups.
 
 ### Buffer support
 

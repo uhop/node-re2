@@ -125,10 +125,12 @@ private:
 	static NAN_GETTER(GetLastIndex);
 	static NAN_SETTER(SetLastIndex);
 	static NAN_GETTER(GetInternalSource);
+	static NAN_GETTER(GetGroupNames);
 
 	// RegExp methods
 	static NAN_METHOD(Exec);
 	static NAN_METHOD(Test);
+	static NAN_METHOD(Offsets);
 
 	// String methods
 	static NAN_METHOD(Match);

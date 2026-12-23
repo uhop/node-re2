@@ -11,6 +11,7 @@
         "lib/exec.cc",
         "lib/test.cc",
         "lib/match.cc",
+        "lib/offsets.cc",
         "lib/replace.cc",
         "lib/search.cc",
         "lib/split.cc",

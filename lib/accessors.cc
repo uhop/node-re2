@@ -178,6 +178,25 @@ NAN_SETTER(WrappedRE2::SetLastIndex)
 	}
 }
 
+NAN_GETTER(WrappedRE2::GetGroupNames)
+{
+	if (!WrappedRE2::HasInstance(info.This()))
+	{
+		info.GetReturnValue().SetUndefined();
+		return;
+	}
+
+	auto re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(info.This());
+	const auto &names = re2->regexp.CapturingGroupNames();
+	auto result = Nan::New<v8::Array>();
+	for (int i = 0, n = re2->regexp.NumberOfCapturingGroups(); i <= n; ++i)
+	{
+		const auto name = names.find(i);
+		defineItem(result, i, name == names.end() ? Nan::EmptyString() : Nan::New(name->second).ToLocalChecked());
+	}
+	info.GetReturnValue().Set(result);
+}
+
 std::atomic<WrappedRE2::UnicodeWarningLevels> WrappedRE2::unicodeWarningLevel{WrappedRE2::NOTHING};
 
 NAN_GETTER(WrappedRE2::GetUnicodeWarningLevel)

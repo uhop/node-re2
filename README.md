@@ -152,6 +152,7 @@ The following methods accept bytes:
 * `re2.test(bytes)`
 * `re2.match(bytes)`
 * `re2.matchAll(bytes)`
+* [`re2.offsets(bytes[, options])`](#offsets)
 * `re2.search(bytes)`
 * `re2.split(bytes[, limit])`
 * `re2.replace(bytes, replacer)`
@@ -195,6 +196,51 @@ RE2("б").replace("абв", bufReplacer);
 ```
 
 This works for both string and binary input. Binary input produces `Buffer` output; string input produces string output.
+
+### `offsets()`
+
+To find where the matches are without copying their text, call `re2.offsets(input[, options])`.
+On a large text with many matches, it is several times faster than a loop over `exec()`.
+
+```js
+const page = Buffer.from('<a href="/x">one</a> <a href="/y">two</a>');
+const re = new RE2('href="(?<url>[^"]*)"', 'g');
+
+const groups = 1, step = 2 * (1 + groups);
+const url = 2 * re.groupNames.indexOf('url');
+const offsets = re.offsets(page, {groups});
+
+for (let i = 0; i < offsets.length; i += step) {
+  const start = offsets[i + url], end = offsets[i + url + 1];
+  if (start >= 0) console.log(page.toString('utf8', start, end));
+}
+// /x
+// /y
+```
+
+The result is an `Int32Array` of start and end pairs: the pair of a match, then the pairs of its groups,
+then the next match. The end is exclusive, as in `slice()`. A group that didn't take part in the match is `-1, -1`.
+If nothing matches, the array is empty.
+
+* Offsets are in characters for a string, and in bytes for [UTF-8 bytes](#utf-8-bytes).
+* With the `g` flag, the result has every match from `lastIndex` on. Otherwise, it has the first match only.
+* `options.groups` is how many groups to report. The default is 0, the match alone, which is also the fastest.
+  Each match takes `2 * (1 + groups)` numbers, even if the pattern has fewer groups.
+* `options.limit` is the largest number of matches to return with the `g` flag. By default, there is no limit.
+
+To process a very large text in parts, set `limit` and repeat the call until it finds nothing:
+
+```js
+for (let part; (part = re.offsets(page, {limit: 10000})).length; ) {
+  // process the part
+}
+```
+
+With `limit`, `lastIndex` works as in `exec()`: each call continues after the last match, and a call that finds nothing
+sets it to 0. To stop early and search again from the start, set `lastIndex` to 0. Without `limit`, it is always 0 afterward.
+
+`re2.groupNames` is an array of group names by group number. The item at index 0 stands for the whole match.
+That item and the items of unnamed groups are empty strings.
 
 ### `RE2.Set`
 

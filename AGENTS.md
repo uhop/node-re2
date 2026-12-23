@@ -53,6 +53,7 @@ node-re2/
 │   ├── exec.cc           # RE2.prototype.exec() implementation
 │   ├── test.cc           # RE2.prototype.test() implementation
 │   ├── match.cc          # RE2.prototype.match() implementation
+│   ├── offsets.cc        # RE2.prototype.offsets() implementation
 │   ├── replace.cc        # RE2.prototype.replace() implementation
 │   ├── search.cc         # RE2.prototype.search() implementation
 │   ├── split.cc          # RE2.prototype.split() implementation

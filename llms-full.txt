@@ -86,6 +86,7 @@ Invalid patterns throw `SyntaxError`. Patterns with backreferences or lookahead 
 - `re.sticky` (boolean) — whether the `y` flag is set.
 - `re.hasIndices` (boolean) — whether the `d` flag is set.
 - `re.internalSource` (string) — the RE2-translated pattern (for debugging; may differ from `source`).
+- `re.groupNames` (array of strings) — group names by group number: `['', 'year', '']`. Index 0 is the whole match; it and unnamed groups are empty strings.
 
 ### Static properties
 
@@ -212,6 +213,28 @@ re.match('test 123 test 456'); // ['123', '456']
 re.search('test 123');          // 5
 re.replace('test 1 and 2', 'N');  // 'test N and N' (global replaces all)
 re.split('a1b2c');              // ['a', 'b', 'c']
+```
+
+## re.offsets(input[, options])
+
+Finds matches without copying their text. Returns an `Int32Array` of start and end pairs: the pair of a match, then the pairs of its groups, then the next match. The end is exclusive.
+
+- `options.groups` — how many groups to report (default 0). Each match takes `2 * (1 + groups)` numbers, even if the pattern has fewer groups. A group that did not match is `-1, -1`.
+- `options.limit` — the most matches to return with the `g` flag (default: no limit).
+- With the `g` flag: every match from `lastIndex` on. Without it: the first match only.
+- Offsets are in characters for strings, and in bytes for binary input.
+- No matches: an empty array.
+- Throws a `RangeError` for a wrong `groups` or `limit`, for binary input over 2 GB, and for a result that is too long (use `limit`).
+
+```js
+const re = new RE2('b(\\d)', 'g');
+re.offsets('a b1 b2');              // Int32Array [2, 4, 5, 7]
+re.offsets('a b1 b2', {groups: 1}); // Int32Array [2, 4, 3, 4, 5, 7, 6, 7]
+
+// with limit, lastIndex advances as in exec(), and an empty result resets it to 0
+for (let part; (part = re.offsets(text, {limit: 10000})).length; ) {
+  // process the part
+}
 ```
 
 ## Buffer support

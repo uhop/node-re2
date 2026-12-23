@@ -28,8 +28,14 @@ declare module 're2' {
     };
   }
 
+  interface RE2OffsetsOptions {
+    groups?: number;
+    limit?: number;
+  }
+
   interface RE2 extends RegExp {
     readonly internalSource: string;
+    readonly groupNames: string[];
     exec(str: string): RegExpExecArray | null;
     exec<T extends RE2BinaryInput>(str: T): RE2BufferExecArray<T> | null;
 
@@ -40,6 +46,11 @@ declare module 're2' {
     matchAll<T extends RE2BinaryInput>(
       str: T
     ): IterableIterator<RE2BufferExecArray<T>>;
+
+    offsets(
+      input: string | RE2BinaryInput,
+      options?: RE2OffsetsOptions
+    ): Int32Array;
 
     test(str: string | RE2BinaryInput): boolean;
 

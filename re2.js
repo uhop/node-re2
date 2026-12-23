@@ -55,6 +55,24 @@ const iterateByteMatches = (source, input) => {
   );
 };
 
+const nativeOffsets = RE2.prototype.offsets;
+
+const isUint32 = value =>
+  Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+
+RE2.prototype.offsets = function (input, {groups = 0, limit = Infinity} = {}) {
+  if (!isUint32(groups))
+    throw new RangeError('groups must be a non-negative integer');
+  if (limit !== Infinity && (!limit || !isUint32(limit)))
+    throw new RangeError('limit must be a positive integer');
+  return nativeOffsets.call(
+    this,
+    input,
+    groups,
+    limit === Infinity ? 0 : limit
+  );
+};
+
 RE2.prototype.matchAll = function (input) {
   if (!this.global) throw new TypeError('matchAll() requires the g flag');
   return ArrayBuffer.isView(input) || isAnyArrayBuffer(input)

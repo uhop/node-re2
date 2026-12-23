@@ -85,6 +85,7 @@ v8::Local<v8::Function> WrappedRE2::Init()
 
 	Nan::SetPrototypeMethod(tpl, "exec", Exec);
 	Nan::SetPrototypeMethod(tpl, "test", Test);
+	Nan::SetPrototypeMethod(tpl, "offsets", Offsets);
 
 	Nan::SetPrototypeMethod(tpl, "match", Match);
 	Nan::SetPrototypeMethod(tpl, "replace", Replace);
@@ -105,6 +106,7 @@ v8::Local<v8::Function> WrappedRE2::Init()
 	Nan::SetAccessor(instanceTemplate, Nan::New("hasIndices").ToLocalChecked(), GetHasIndices);
 	Nan::SetAccessor(instanceTemplate, Nan::New("lastIndex").ToLocalChecked(), GetLastIndex, SetLastIndex);
 	Nan::SetAccessor(instanceTemplate, Nan::New("internalSource").ToLocalChecked(), GetInternalSource);
+	Nan::SetAccessor(instanceTemplate, Nan::New("groupNames").ToLocalChecked(), GetGroupNames);
 
 	auto ctr = Nan::GetFunction(tpl).ToLocalChecked();
 	auto setCtr = WrappedRE2Set::Init();
