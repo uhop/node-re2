@@ -343,7 +343,7 @@ The [install script](https://github.com/uhop/install-artifact-from-github/blob/m
 
 If the download fails or is rejected, the script builds RE2 locally using [node-gyp](https://github.com/nodejs/node-gyp).
 
-Installing from git instead of npm (e.g. `npm install uhop/node-re2#X.Y.Z`; opt-in via `--allow-git` under npm 12) always builds from source: `artifactHashes` is stamped into `package.json` at publish time, so a checkout has no hashes for its own release's binaries and the download is rejected. The npm package is the verified artifact.
+Install `re2` from npm. Installing from git (for example, `npm install uhop/node-re2#X.Y.Z`) fails, because npm downloads the repository without the submodules that hold the RE2 and Abseil sources.
 
 ## How to use
 
@@ -471,7 +471,7 @@ console.log('re2_res : ' + re2_res); // prints: re2_res : abc,a,b,c
 
 ## Release history
 
-- 1.27.3 *Security fix (GHSA-q869-jw9f-fxrg): `replace()` no longer reads freed memory when its replacer function uses the same `RE2` object on another string. Dropped `RE2` objects are collected sooner, so programs that create many of them use less memory (#294). Detaching or resizing a binary input during a call no longer crashes the process. Updated RE2. Thx, [Rui Wang](https://github.com/rui-wang-8), [野口 晋義 (Kuniyoshi Noguchi)](https://github.com/KuniNogu), 島峰 泰平 (Taihei Shimamine), and [Mitchy25](https://github.com/Mitchy25).*
+- 1.27.3 *Security fix (GHSA-q869-jw9f-fxrg): `replace()` no longer reads freed memory when its replacer function uses the same `RE2` object on another string. Dropped `RE2` objects are collected sooner, so programs that create many of them use less memory (#294). Detaching or resizing a binary input during a call no longer crashes the process. Updated RE2. Thx, [Rui Wang](https://github.com/rui-wang-8), [Aditay Kumar (Aditya Sunny)](https://github.com/adityasunny06help-coder), [ConnorDev1337](https://github.com/ConnorDev1337), [野口 晋義 (Kuniyoshi Noguchi)](https://github.com/KuniNogu), 島峰 泰平 (Taihei Shimamine), and [Mitchy25](https://github.com/Mitchy25).*
 - 1.27.2 *Security fix (GHSA-8c7q-3287-wq7p): `replace()` with a function replacer runs in linear time on non-ASCII text, where it took quadratic time. `match()` with the `d` and `y` flags reports `indices` from the start of the input. Embedders recover the memory of freed Node.js environments (#292). Thx, [AmirWilayah](https://github.com/AmirWilayah) (ADGepuk Research) and [YT](https://github.com/magurotuna).*
 - 1.27.1 *Two DoS security fixes: `split()` on a zero-width match no longer takes quadratic time (GHSA-7gf8-v4c4-pph7), and an amplifying `replace()` template throws a `RangeError` before allocating its result (GHSA-x77q-8rq8-rq6v). `\B` no longer matches inside a multi-byte character. Thx, [AmirWilayah](https://github.com/AmirWilayah) (ADGepuk Research).*
 - 1.27.0 *Binary input beyond `Buffer`: typed arrays, `DataView`, `ArrayBuffer`, and `SharedArrayBuffer` (#233). Passing a non-`RE2` native object to the constructor throws a `TypeError` instead of crashing (thx, [theosotr](https://github.com/theosotr)).*

@@ -76,8 +76,8 @@ V8's maximum string length throws a `RangeError`. Limit the input your service a
 When RE2 releases a fix, node-re2 picks it up with its next update of the vendored RE2.
 
 **Custom mirrors and git installs.** A binary served through `RE2_DOWNLOAD_MIRROR` is your own build
-and isn't hash-checked, and an install from git builds from source by design. The npm package is the
-verified artifact.
+and isn't hash-checked. An install from git isn't supported and fails, because npm downloads the
+repository without its submodules. The npm package is the verified artifact.
 
 ## Scoring
 
