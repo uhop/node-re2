@@ -305,9 +305,11 @@ See the wiki for notes on [yarn](https://github.com/uhop/node-re2/wiki/Using-wit
 ### Install scripts (npm 12+)
 
 `re2` downloads or builds its native binary in an `install` script. Starting with npm 12
-(July 2026), npm does not run dependency install scripts unless the package is listed in the
-`allowScripts` field of your project's `package.json` &mdash; without it, `npm install re2`
-fails with `ESTRICTALLOWSCRIPTS`. npm 11.16+ still runs the scripts but prints a warning.
+(July 2026), npm skips the install scripts of a dependency unless the `allowScripts` field of
+your project's `package.json` lists it. Without that entry, `npm install re2` succeeds with a
+warning but installs no binary, and loading `re2` fails with
+`Cannot find module './build/Release/re2.node'`. npm 11.16 and later 11.x versions run the
+scripts and print a warning.
 
 Allow `re2` before installing:
 
@@ -316,18 +318,22 @@ npm pkg set allowScripts.re2=true --json
 npm install re2
 ```
 
-Or use npm's approval tooling &mdash; note that `npm approve-scripts` only matches installed
-packages, so under npm 12 the package has to be installed with scripts skipped first:
+If `re2` is already installed without its binary, approve the script and run it. Another
+`npm install` doesn't run a skipped script, so `npm rebuild` is required:
 
 ```bash
-npm install re2 --ignore-scripts
 npm approve-scripts re2
 npm rebuild re2
 ```
 
-`npm approve-scripts` pins the approval to the installed version, so version updates ask again;
-pass `--no-allow-scripts-pin` (or use the `allowScripts.re2=true` form above) to allow all
-versions. No other package in `re2`'s dependency tree runs install scripts. For the full story see
+`npm approve-scripts` pins the approval to the installed version. After an update, npm skips the
+script again, and `re2` doesn't load until you repeat both commands. To allow all versions, pass
+`--no-allow-scripts-pin`, or use the `allowScripts.re2=true` entry from the first example.
+
+If your project turns on npm's `strict-allow-scripts` setting, `npm install re2` without an
+approval fails with `ESTRICTALLOWSCRIPTS` and installs nothing. Allow `re2` first.
+
+No other package in the `re2` dependency tree runs install scripts. For more information, see
 [NPM 12 and install scripts](https://github.com/uhop/install-artifact-from-github/wiki/NPM-12-and-install-scripts)
 and GitHub's official [announcement of the npm v12 breaking changes](https://github.blog/changelog/2026-06-09-upcoming-breaking-changes-for-npm-v12/).
 
