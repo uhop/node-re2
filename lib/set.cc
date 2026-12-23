@@ -324,6 +324,8 @@ static bool parseMaxMem(const v8::Local<v8::Value> &arg, int64_t &maxMem, bool &
 	return true;
 }
 
+static constexpr int kShortText = 1024;
+
 static bool fillInput(const v8::Local<v8::Value> &arg, StrVal &str, std::string &text)
 {
 	auto bin = getBinaryData(arg);
@@ -341,6 +343,15 @@ static bool fillInput(const v8::Local<v8::Value> &arg, StrVal &str, std::string 
 		return false;
 	}
 	auto s = t.ToLocalChecked();
+	if (s->Length() > kShortText && !isOneByteAscii(s, isolate))
+	{
+		// the caller's handle scope keeps the buffer
+		v8::Local<v8::Object> buffer;
+		if (!toBuffer(s, isolate).ToLocal(&buffer)) return false;
+		const auto size = node::Buffer::Length(buffer);
+		str.reset(node::Buffer::Data(buffer), size, size, 0);
+		return true;
+	}
 	text = toUtf8(s, isolate);
 	str.reset(&text[0], text.size(), text.size(), 0);
 	return true;

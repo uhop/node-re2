@@ -5,6 +5,7 @@
 struct AddonData {
 	Nan::Global<v8::FunctionTemplate> re2Tpl;
 	Nan::Global<v8::FunctionTemplate> re2SetTpl;
+	Nan::Global<v8::Function> bufferFrom;
 };
 
 AddonData *getAddonData(v8::Isolate *isolate);

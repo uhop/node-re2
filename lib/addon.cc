@@ -32,6 +32,28 @@ void deleteAddonData(v8::Isolate *isolate)
 	}
 }
 
+// V8 copies ASCII over this length at least as fast
+static constexpr int kLongAscii = 8 * 1024;
+
+v8::MaybeLocal<v8::Object> toBuffer(v8::Local<v8::String> s, v8::Isolate *isolate)
+{
+	auto data = getAddonData(isolate);
+	const bool isLongAscii = s->Length() > kLongAscii && isOneByteAscii(s, isolate);
+	// no data: another environment of this isolate has ended
+	if (!data || isLongAscii)
+	{
+		v8::Local<v8::Object> buffer;
+		const auto size = isLongAscii ? static_cast<size_t>(s->Length()) : utf8Length(s, isolate);
+		if (!node::Buffer::New(isolate, size).ToLocal(&buffer)) return {};
+		writeText(s, isolate, node::Buffer::Data(buffer), size);
+		return buffer;
+	}
+
+	v8::Local<v8::Value> argument = s, result;
+	if (!data->bufferFrom.Get(isolate)->Call(isolate->GetCurrentContext(), v8::Undefined(isolate), 1, &argument).ToLocal(&result)) return {};
+	return result.As<v8::Object>();
+}
+
 static NAN_METHOD(GetUtf8Length)
 {
 	auto t = info[0]->ToString(Nan::GetCurrentContext());
@@ -76,6 +98,8 @@ v8::Local<v8::Function> WrappedRE2::Init()
 	auto isolate = v8::Isolate::GetCurrent();
 	auto data = new AddonData();
 	data->re2Tpl.Reset(tpl);
+	auto bufferClass = Nan::Get(Nan::GetCurrentContext()->Global(), Nan::New("Buffer").ToLocalChecked()).ToLocalChecked().As<v8::Object>();
+	data->bufferFrom.Reset(Nan::Get(bufferClass, Nan::New("from").ToLocalChecked()).ToLocalChecked().As<v8::Function>());
 	setAddonData(isolate, data);
 	node::AddEnvironmentCleanupHook(isolate, cleanup, isolate);
 
@@ -198,35 +222,45 @@ StrVal &WrappedRE2::prepareArgument(const v8::Local<v8::Value> &arg, bool ignore
 	// the UTF-16 length (s->Length(), O(1)) — not the UTF-8 byte length, which is
 	// larger for non-ASCII and would let an out-of-range lastIndex read past the buffer.
 	const auto length = static_cast<size_t>(s->Length());
-	const auto size = utf8Length(s, isolate);
 	// Pure ASCII iff the UTF-16 length equals the UTF-8 byte length: any
 	// non-ASCII char makes the byte count strictly larger.
-	const bool isAscii = length == size;
 
-	size_t limit = isAscii ? kSmallAscii : kSmallText;
-	if (startFrom)
+	if (length <= kSmallAscii)
 	{
-		// a loop over one string: converting it for each match adds up
-		limit = isAscii ? kSmallText : 0;
-	}
+		const auto size = utf8Length(s, isolate);
+		const bool isAscii = length == size;
 
-	if (length <= limit)
-	{
-		writeText(s, isolate, smallString, size);
-		smallStringValue.reset(smallString, size, length, startFrom, false, isAscii);
-		return smallStringValue;
+		size_t limit = isAscii ? kSmallAscii : kSmallText;
+		if (startFrom)
+		{
+			// a loop over one string: converting it for each match adds up
+			limit = isAscii ? kSmallText : 0;
+		}
+
+		if (length <= limit)
+		{
+			writeText(s, isolate, smallString, size);
+			smallStringValue.reset(smallString, size, length, startFrom, false, isAscii);
+			return smallStringValue;
+		}
 	}
 
 	// caching the string
 
 	dropCache();
+
+	v8::Local<v8::Object> buffer;
+	if (!toBuffer(s, isolate).ToLocal(&buffer))
+	{
+		smallStringValue.clear();
+		smallStringValue.isBad = true;
+		return smallStringValue;
+	}
 	lastString.Reset(s);
-
-	auto buffer = node::Buffer::New(isolate, size).ToLocalChecked();
 	lastCache.Reset(buffer);
-	writeText(s, isolate, node::Buffer::Data(buffer), size);
 
-	lastStringValue.reset(node::Buffer::Data(buffer), size, length, startFrom, false, isAscii);
+	const auto size = node::Buffer::Length(buffer);
+	lastStringValue.reset(node::Buffer::Data(buffer), size, length, startFrom, false, length == size);
 
 	return lastStringValue;
 };

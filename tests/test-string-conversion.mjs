@@ -101,3 +101,37 @@ test('test a subject whose conversion reuses the RE2 object', t => {
   };
   t.deepEqual(run(RE2), run(RegExp));
 });
+
+test('test long strings of every kind', t => {
+  const fill = {
+    ascii: 'a',
+    latin1: String.fromCharCode(0xe9),
+    'two bytes': String.fromCodePoint(0x416),
+    'three bytes': String.fromCodePoint(0x20ac),
+    'lone surrogates': String.fromCharCode(0xd800)
+  };
+  for (const [name, char] of Object.entries(fill)) {
+    for (const size of [1023, 1024, 1025, 8191, 8192, 8193, 100000]) {
+      for (const str of [
+        char.repeat(size) + 'zq',
+        'a'.repeat(size) + char + 'zq'
+      ]) {
+        const label = name + ' ' + size;
+        const re = new RE2('z(q)', 'u');
+        t.equal(re.exec(str)?.index, str.length - 2, label);
+        t.equal(str.search(re), str.length - 2, label);
+        t.deepEqual(
+          [...re.offsets(str, {groups: 1})],
+          [str.length - 2, str.length, str.length - 1, str.length],
+          label
+        );
+        t.equal(
+          str.replace(re, '-'),
+          str.toWellFormed().slice(0, -2) + '-',
+          label
+        );
+        t.deepEqual(new RE2.Set(['none', 'zq'], 'u').match(str), [1], label);
+      }
+    }
+  }
+});

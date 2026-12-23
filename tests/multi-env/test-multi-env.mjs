@@ -90,3 +90,23 @@ testIfSupported('test environments with RE2 release their contexts', t => {
   t.equal(status, 0);
   t.equal(leaked, 0);
 });
+
+testIfSupported('test RE2 objects outlive another environment with RE2', t => {
+  buildHarness();
+  const script = `
+    const {run} = require(${JSON.stringify(harnessPath)});
+    const RE2 = require(${JSON.stringify(re2Path)});
+    const re = new RE2('b');
+    run(\`
+      const RE2 = require('module').createRequire(${JSON.stringify(re2Path)})(
+        ${JSON.stringify(re2Path)}
+      );
+      return new RE2('a').test('a');
+    \`);
+    const long = String.fromCodePoint(0x20ac).repeat(5000) + 'b';
+    process.stdout.write(String(re.exec(long).index));
+  `;
+  const child = spawnSync(process.execPath, ['-e', script], {encoding: 'utf8'});
+  t.equal(child.status, 0);
+  t.equal(child.stdout, '5000');
+});

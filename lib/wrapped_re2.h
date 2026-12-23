@@ -347,6 +347,14 @@ inline void writeText(v8::Local<v8::String> s, v8::Isolate *isolate, char *buffe
 
 #endif
 
+inline bool isOneByteAscii(v8::Local<v8::String> s, v8::Isolate *isolate)
+{
+	return s->IsOneByte() && utf8Length(s, isolate) == static_cast<size_t>(s->Length());
+}
+
+// The encoder of Buffer.from() can be several times faster than V8's. Empty after an exception.
+v8::MaybeLocal<v8::Object> toBuffer(v8::Local<v8::String> s, v8::Isolate *isolate);
+
 inline std::string toUtf8(v8::Local<v8::String> s, v8::Isolate *isolate)
 {
 	std::string text(utf8Length(s, isolate), '\0');
