@@ -658,12 +658,13 @@ NAN_METHOD(WrappedRE2::Replace)
 		replacement = toUtf8(text.ToLocalChecked(), v8::Isolate::GetCurrent());
 	}
 
-	PrepareLastString prep(re2, subject);
+	PrepareLastString prep(re2, subject, re2->global || !re2->sticky);
 	StrVal& replacee = prep;
 	if (replacee.isBad) return; // throws an exception
 
 	if (!replacee.isValidIndex)
 	{
+		re2->lastIndex = 0;
 		info.GetReturnValue().Set(subject);
 		return;
 	}

@@ -14,7 +14,7 @@ NAN_METHOD(WrappedRE2::Match)
 		return;
 	}
 
-	PrepareLastString prep(re2, info[0]);
+	PrepareLastString prep(re2, info[0], re2->global || !re2->sticky);
 	StrVal& str = prep;
 	if (str.isBad) return; // throws an exception
 
@@ -59,6 +59,7 @@ NAN_METHOD(WrappedRE2::Match)
 
 		if (groups.empty())
 		{
+			re2->lastIndex = 0;
 			info.GetReturnValue().SetNull();
 			return;
 		}

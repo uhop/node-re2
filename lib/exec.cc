@@ -14,11 +14,11 @@ NAN_METHOD(WrappedRE2::Exec)
 		return;
 	}
 
-	PrepareLastString prep(re2, info[0]);
+	const bool globalOrSticky = re2->global || re2->sticky;
+
+	PrepareLastString prep(re2, info[0], !globalOrSticky);
 	StrVal& str = prep;
 	if (str.isBad) return; // throws an exception
-
-	const bool globalOrSticky = re2->global || re2->sticky;
 
 	if (globalOrSticky)
 	{
