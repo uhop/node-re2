@@ -14,6 +14,11 @@ declare module 're2' {
     indices?: RegExpIndicesArray;
   }
 
+  interface RE2BufferReplacer {
+    (match: Buffer, ...args: any[]): string | RE2BinaryInput;
+    useBuffers: boolean;
+  }
+
   interface RE2BufferMatchArray<T extends RE2BinaryInput = Buffer> {
     index?: number;
     input?: T;
@@ -31,6 +36,11 @@ declare module 're2' {
     match(str: string): RegExpMatchArray | null;
     match<T extends RE2BinaryInput>(str: T): RE2BufferMatchArray<T> | null;
 
+    matchAll(str: string): IterableIterator<RegExpExecArray>;
+    matchAll<T extends RE2BinaryInput>(
+      str: T
+    ): IterableIterator<RE2BufferExecArray<T>>;
+
     test(str: string | RE2BinaryInput): boolean;
 
     replace(str: string, replaceValue: string | RE2BinaryInput): string;
@@ -43,6 +53,8 @@ declare module 're2' {
       str: RE2BinaryInput,
       replacer: (substring: string, ...args: any[]) => string | RE2BinaryInput
     ): Buffer;
+    replace(str: string, replacer: RE2BufferReplacer): string;
+    replace(str: RE2BinaryInput, replacer: RE2BufferReplacer): Buffer;
 
     search(str: string | RE2BinaryInput): number;
 

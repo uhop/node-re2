@@ -201,6 +201,7 @@ Splits string by pattern.
 These are convenience methods on the RE2 instance with swapped argument order:
 
 - `re.match(str)` — equivalent to `str.match(re)`.
+- `re.matchAll(str)` — equivalent to `str.matchAll(re)`; needs the `g` flag.
 - `re.search(str)` — equivalent to `str.search(re)`.
 - `re.replace(str, replacement)` — equivalent to `str.replace(re, replacement)`.
 - `re.split(str[, limit])` — equivalent to `str.split(re, limit)`.
@@ -215,7 +216,7 @@ re.split('a1b2c');              // ['a', 'b', 'c']
 
 ## Buffer support
 
-All methods accept binary input (UTF-8 bytes) instead of strings: `Buffer`, any `TypedArray` (e.g., `Uint8Array`), `DataView`, `ArrayBuffer`, and `SharedArrayBuffer`. Views are read at their byte offset and length. When given binary input, methods return Buffer output.
+Methods accept binary input (UTF-8 bytes) instead of strings: `Buffer`, any `TypedArray` (e.g., `Uint8Array`), `DataView`, `ArrayBuffer`, and `SharedArrayBuffer`. To visit every match in bytes, call `re.matchAll(bytes)`: `re[Symbol.matchAll](bytes)` converts its argument with `String()`, as `RegExp` does. Views are read at their byte offset and length. When given binary input, methods return Buffer output.
 
 ```js
 const re = new RE2('матч', 'g');
@@ -238,10 +239,11 @@ Differences from string mode:
 
 ### useBuffers on replacer functions
 
-When using `re.replace(buf, replacerFn)`, the replacer receives string arguments and character offsets by default. Set `replacerFn.useBuffers = true` to receive byte offsets instead:
+A replacer function receives the match and groups as strings, and the offset in characters. Set `replacerFn.useBuffers = true` to receive Buffers and a byte offset instead. Both apply to string and binary input. The input argument is a string for string input, or the binary object passed to `replace()`:
 
 ```js
 function replacer(match, offset, input) {
+  // match is a Buffer
   return '<' + offset + ' bytes>';
 }
 replacer.useBuffers = true;

@@ -49,7 +49,7 @@ vendor/                   # Vendored C++ dependencies (git submodules) — DO NO
 
 1. `re2.js` is the entry point. It loads the compiled C++ addon from `build/Release/re2.node`.
 2. The addon exposes an `RE2` constructor that wraps `re2::RE2` from Google's RE2 library.
-3. `re2.js` adds `Symbol.match`, `Symbol.search`, `Symbol.replace`, `Symbol.split`, and `Symbol.matchAll` to the prototype so `RE2` instances work with ES6 string methods.
+3. `re2.js` adds `Symbol.match`, `Symbol.search`, `Symbol.replace`, `Symbol.split`, and `Symbol.matchAll` to the prototype so `RE2` instances work with ES6 string methods. It also adds `matchAll()`, a generator over `exec()` for strings and bytes.
 4. The `RE2` constructor can be called with or without `new` (factory mode).
 
 ### C++ addon structure
@@ -88,12 +88,12 @@ JavaScript RegExp features are translated to RE2 equivalents:
 
 ### Buffer support
 
-All methods accept strings and binary objects (`Buffer`, any `TypedArray`, `DataView`, `ArrayBuffer`, `SharedArrayBuffer`):
+All methods accept strings and binary objects (`Buffer`, any `TypedArray`, `DataView`, `ArrayBuffer`, `SharedArrayBuffer`), except `Symbol.matchAll`, which converts its argument with `String()`, as `RegExp` does. `matchAll()` in `re2.js` takes both:
 
 - Binary inputs are assumed UTF-8 encoded; views are read at their byte offset and length.
 - Binary inputs produce Buffer outputs (in composite result objects too).
 - Offsets and lengths are in bytes (not characters) for binary input.
-- The `useBuffers` property on replacer functions controls offset reporting in `replace()`.
+- With the `useBuffers` property set to `true`, a replacer function gets the match and groups as Buffers and the offset in bytes. Without it, it gets strings and an offset in characters.
 - `getBinaryData()` in `lib/wrapped_re2.h` is the single classifier/extractor every input site uses.
 
 ### RE2.Set (set.cc)

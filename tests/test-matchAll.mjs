@@ -106,3 +106,98 @@ test('test matchAll converts a non-string argument to a string', t => {
     t.equal(m.input, 'a1b😀');
   }
 });
+
+// RE2.prototype.matchAll() takes strings and bytes
+
+const toBytes = str => new TextEncoder().encode(str);
+
+const inputs = bytes => {
+  const padded = new Uint8Array(bytes.length + 5);
+  padded.set(bytes, 3);
+  const shared = new SharedArrayBuffer(bytes.length);
+  new Uint8Array(shared).set(bytes);
+  return {
+    Buffer: Buffer.from(bytes),
+    Uint8Array: bytes,
+    'offset Uint8Array': padded.subarray(3, 3 + bytes.length),
+    DataView: new DataView(padded.buffer, 3, bytes.length),
+    ArrayBuffer: bytes.slice().buffer,
+    SharedArrayBuffer: shared
+  };
+};
+
+test('test matchAll method on strings', t => {
+  for (const [pattern, str] of [
+    ['t(e)(st(\\d?))', 'test1test2'],
+    ['b*', '😀a😀'],
+    ['матч', 'тест матч тест']
+  ]) {
+    const re = new RE2(pattern, 'g');
+    t.deepEqual(Array.from(re.matchAll(str)), Array.from(str.matchAll(re)));
+  }
+  t.equal(Array.from(new RE2('\\d', 'g').matchAll(123)).length, 3);
+});
+
+test('test matchAll method on bytes', t => {
+  const bytes = toBytes('тест матч1 матч2');
+  for (const [name, input] of Object.entries(inputs(bytes))) {
+    const re = new RE2('матч(?<digit>\\d)', 'g');
+    const result = Array.from(re.matchAll(input));
+
+    t.deepEqual(
+      result.map(m => m.index),
+      [9, 19],
+      name
+    );
+    t.deepEqual(result.map(String), ['матч1,1', 'матч2,2'], name);
+    t.ok(
+      result.every(m => Buffer.isBuffer(m[0]) && Buffer.isBuffer(m[1])),
+      name
+    );
+    t.equal(String(result[1].groups.digit), '2', name);
+    t.ok(
+      result.every(m => m.input === input),
+      name
+    );
+  }
+});
+
+test('test matchAll method on bytes with empty matches', t => {
+  const cut = toBytes('a😀').slice(0, 3);
+  for (const bytes of [
+    toBytes(''),
+    toBytes('abc'),
+    toBytes('бbя€😀b'),
+    cut,
+    Uint8Array.of(0x80, 0xff, 0x62)
+  ]) {
+    for (const [name, input] of Object.entries(inputs(bytes))) {
+      const expected = new RE2('b*', 'g').match(input).map(String);
+      const result = Array.from(new RE2('b*', 'g').matchAll(input));
+      t.deepEqual(
+        result.map(m => String(m[0])),
+        expected,
+        name
+      );
+    }
+  }
+
+  const re = new RE2('b*', 'g');
+  const indices = Array.from(re.matchAll(toBytes('😀a😀')), m => m.index);
+  t.deepEqual(indices, [0, 4, 5, 9]);
+});
+
+test('test matchAll method keeps lastIndex', t => {
+  const re = new RE2('[a-c]', 'g');
+  re.lastIndex = 1;
+  t.deepEqual(Array.from(re.matchAll(toBytes('abc')), String), ['b', 'c']);
+  t.equal(re.lastIndex, 1);
+
+  const sticky = new RE2('[a-c]', 'gy');
+  t.deepEqual(Array.from(sticky.matchAll(toBytes('ab-c')), String), ['a', 'b']);
+});
+
+test('test matchAll method requires the g flag', t => {
+  t.throws(() => new RE2('b').matchAll('abc'), TypeError);
+  t.throws(() => new RE2('b', 'y').matchAll(toBytes('abc')), TypeError);
+});

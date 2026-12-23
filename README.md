@@ -116,6 +116,8 @@ const re2 = new RE2(re1);     // from another RE2 object
 
 * `re2.match(str)`
   * See [`str.match(regexp)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/match)
+* `re2.matchAll(str)`
+  * See [`str.matchAll(regexp)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/matchAll)
 * `re2.replace(str, newSubStr|function)`
   * See [`str.replace(regexp, newSubStr|function)`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/replace)
 * `re2.search(str)`
@@ -125,18 +127,37 @@ const re2 = new RE2(re1);     // from another RE2 object
 
 These methods are also available as well-known symbol-based methods for transparent use with ES6 string/regex machinery.
 
-### `Buffer` support
+### UTF-8 bytes
 
-Most methods accept binary objects instead of strings for direct UTF-8 processing:
-`Buffer`, any `TypedArray` (e.g., `Uint8Array`), `DataView`, `ArrayBuffer`, and `SharedArrayBuffer`
-are all read as raw UTF-8 bytes (views at their byte offset and length):
+<a name="buffer-support"></a>
 
-* `re2.exec(buf)`
-* `re2.test(buf)`
-* `re2.match(buf)`
-* `re2.search(buf)`
-* `re2.split(buf[, limit])`
-* `re2.replace(buf, replacer)`
+Most methods accept UTF-8 bytes instead of a string, which skips the conversion that a string needs.
+Pass the bytes in any standard binary object: a `TypedArray` such as `Uint8Array`, a `DataView`,
+an `ArrayBuffer`, or a `SharedArrayBuffer`. A Node.js `Buffer` is a `Uint8Array`, so it works too.
+Views are read at their byte offset and length.
+
+The following example searches the bytes of a string:
+
+```js
+const bytes = new TextEncoder().encode('тест матч тест');
+const result = new RE2('матч').exec(bytes);
+
+result.index; // 9, in bytes
+new TextDecoder().decode(result[0]); // 'матч'
+```
+
+The following methods accept bytes:
+
+* `re2.exec(bytes)`
+* `re2.test(bytes)`
+* `re2.match(bytes)`
+* `re2.matchAll(bytes)`
+* `re2.search(bytes)`
+* `re2.split(bytes[, limit])`
+* `re2.replace(bytes, replacer)`
+
+To visit every match in bytes, call `re2.matchAll(bytes)`. The standard `re2[Symbol.matchAll]()` converts its argument to a string,
+as `RegExp` does, so a `Uint8Array` becomes a list of numbers, such as `"209,130"`.
 
 Patterns, flags, and `replace()` replacement values can be binary objects too.
 
@@ -144,15 +165,15 @@ Differences from string-based versions:
 
 * All binary input is assumed to be encoded as [UTF-8](https://en.wikipedia.org/wiki/UTF-8)
   (ASCII is a proper subset of UTF-8).
-* Results are `Buffer` objects for any binary input, even in composite objects. Convert with
+* Results are `Buffer` objects for any binary input, even in composite objects.
+  They work wherever a `Uint8Array` does. To get a string, use `TextDecoder` or
   [`buf.toString()`](https://nodejs.org/api/buffer.html#buffer_buf_tostring_encoding_start_end).
-  (`Buffer` is a `Uint8Array` subclass, so the results satisfy consumers expecting `Uint8Array`.)
 * All offsets and lengths are in bytes, not characters (each UTF-8 character occupies 1–4 bytes).
-  This lets you slice buffers directly without costly character-to-byte recalculations.
+  This lets you slice the bytes directly without costly character-to-byte recalculations.
 * Writing to a `SharedArrayBuffer` concurrently while it is being matched yields unspecified
   match results (reads are always kept in bounds).
 
-When `re2.replace()` is used with a replacer function, the replacer receives string arguments and character offsets by default. Set `useBuffers` to `true` on the function to receive byte offsets instead:
+When you pass a replacer function to `re2.replace()`, it receives the match and groups as strings, and the offset in characters. To receive `Buffer` objects and a byte offset instead, set `useBuffers` to `true` on the function. Either way, the input argument is a string for string input, or the binary object that you passed:
 
 ```js
 function strReplacer(match, offset, input) {
@@ -164,7 +185,7 @@ RE2("б").replace("абв", strReplacer);
 // "а<= 1 characters|в"
 
 function bufReplacer(match, offset, input) {
-	// typeof match == "string"
+	// match is a Buffer
 	return "<= " + offset + " bytes|";
 }
 bufReplacer.useBuffers = true;
@@ -173,7 +194,7 @@ RE2("б").replace("абв", bufReplacer);
 // "а<= 2 bytes|в"
 ```
 
-This works for both string and buffer inputs. Buffer input produces buffer output; string input produces string output.
+This works for both string and binary input. Binary input produces `Buffer` output; string input produces string output.
 
 ### `RE2.Set`
 

@@ -83,6 +83,23 @@ function test_matchBufferTypes() {
   assertType<Buffer>(result[0]);
 }
 
+function test_matchAllTypes() {
+  const re = new RE2('abc', 'g');
+  for (const result of re.matchAll('xabcx')) {
+    assertType<number>(result.index);
+    assertType<string>(result[0]);
+  }
+  for (const result of re.matchAll(Buffer.from('xabcx'))) {
+    assertType<number>(result.index);
+    assertType<Buffer>(result.input);
+    assertType<Buffer>(result[0]);
+  }
+  for (const result of re.matchAll(new TextEncoder().encode('xabcx'))) {
+    assertType<Uint8Array>(result.input);
+    assertType<Buffer>(result[0]);
+  }
+}
+
 function test_testTypes() {
   const re = new RE2('abc');
   assertType<boolean>(re.test('xabcx'));
@@ -100,6 +117,13 @@ function test_replaceTypes() {
   assertType<string>(re.replace('xabcx', 'def'));
   assertType<string>(re.replace('xabcx', (match: string) => match.toUpperCase()));
   assertType<Buffer>(re.replace(Buffer.from('xabcx'), Buffer.from('def')));
+
+  function bufReplacer(match: Buffer) {
+    return match.toString('hex');
+  }
+  bufReplacer.useBuffers = true;
+  assertType<string>(re.replace('xabcx', bufReplacer));
+  assertType<Buffer>(re.replace(Buffer.from('xabcx'), bufReplacer));
 }
 
 function test_splitTypes() {
@@ -188,6 +212,7 @@ test_execTypes();
 test_execBufferTypes();
 test_matchTypes();
 test_matchBufferTypes();
+test_matchAllTypes();
 test_testTypes();
 test_searchTypes();
 test_replaceTypes();

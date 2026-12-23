@@ -66,6 +66,7 @@ Array.from('abc'.matchAll(re));
 ### String methods (direct)
 
 - `re.match(str)` — equivalent to `str.match(re)`.
+- `re.matchAll(str)` — equivalent to `str.matchAll(re)`; needs the `g` flag.
 - `re.search(str)` — equivalent to `str.search(re)`.
 - `re.replace(str, replacement)` — equivalent to `str.replace(re, replacement)`.
 - `re.split(str[, limit])` — equivalent to `str.split(re, limit)`.
@@ -80,7 +81,7 @@ Array.from('abc'.matchAll(re));
 
 ### Buffer support
 
-All methods accept binary input (UTF-8 bytes) instead of strings: `Buffer`, any `TypedArray`, `DataView`, `ArrayBuffer`, `SharedArrayBuffer`. Binary input produces Buffer output (`Buffer` is a `Uint8Array` subclass). Offsets are in bytes. Patterns, flags, and replacement values can be binary too.
+Methods accept binary input (UTF-8 bytes) instead of strings: `Buffer`, any `TypedArray`, `DataView`, `ArrayBuffer`, `SharedArrayBuffer`. To visit every match in bytes, call `re.matchAll(bytes)`: `re[Symbol.matchAll](bytes)` converts its argument with `String()`, as `RegExp` does. Binary input produces Buffer output (`Buffer` is a `Uint8Array` subclass). Offsets are in bytes. Patterns, flags, and replacement values can be binary too.
 
 ```js
 const re = new RE2('матч', 'g');
