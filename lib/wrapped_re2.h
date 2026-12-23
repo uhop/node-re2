@@ -20,6 +20,7 @@ struct StrVal
 	operator re2::StringPiece() const { return re2::StringPiece(data, size); }
 
 	void setIndex(size_t newIndex = 0);
+	size_t toIndex(const char *position) const;
 	void reset(char *dataPtr, size_t size, size_t length, size_t newIndex = 0, bool buffer = false, bool ascii = false);
 
 	void clear()
@@ -293,6 +294,12 @@ inline size_t toUtf16Index(bool isAscii, const char *from, const char *to)
 	return isAscii ? static_cast<size_t>(to - from) : getUtf16Length(from, to);
 }
 
+// `position` is at or past `byteIndex`
+inline size_t StrVal::toIndex(const char *position) const
+{
+	return index + toUtf16Index(isBuffer || isAscii, data + byteIndex, position);
+}
+
 inline size_t getUtf8CharSize(char ch)
 {
 	return ((0xE5000000 >> ((ch >> 3) & 0x1E)) & 3) + 1;
@@ -360,17 +367,4 @@ inline std::string toUtf8(v8::Local<v8::String> s, v8::Isolate *isolate)
 	std::string text(utf8Length(s, isolate), '\0');
 	writeText(s, isolate, &text[0], text.size());
 	return text;
-}
-
-inline size_t getUtf16PositionByCounter(const char *data, size_t size, size_t from, size_t n)
-{
-	for (; n > 0 && from < size; --n)
-	{
-		size_t s = getUtf8CharSize(data[from]);
-		from += s;
-		if (s == 4 && n >= 2)
-			--n; // this utf8 character will take two utf16 characters
-				 // the decrement above is protected to avoid an overflow of an unsigned integer
-	}
-	return from > size ? size : from;
 }

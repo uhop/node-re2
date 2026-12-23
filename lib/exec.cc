@@ -47,7 +47,7 @@ NAN_METHOD(WrappedRE2::Exec)
 	// form a result
 
 	auto result = Nan::New<v8::Array>(), indices = Nan::New<v8::Array>();
-	int indexOffset = globalOrSticky ? re2->lastIndex : 0;
+	const int indexOffset = static_cast<int>(str.index);
 
 	if (str.isBuffer)
 	{
@@ -116,8 +116,7 @@ NAN_METHOD(WrappedRE2::Exec)
 
 	if (globalOrSticky)
 	{
-		re2->lastIndex +=
-			str.isBuffer ? groups[0].data() - str.data + groups[0].size() - str.byteIndex : toUtf16Index(str.isAscii, str.data + str.byteIndex, groups[0].data() + groups[0].size());
+		re2->lastIndex = str.toIndex(groups[0].data() + groups[0].size());
 	}
 
 	defineProperty(result, "input", info[0]);

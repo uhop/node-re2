@@ -36,8 +36,7 @@ NAN_METHOD(WrappedRE2::Test)
 	re2::StringPiece match;
 	if (re2->findMatch(str, str.byteIndex, str.size, re2->sticky ? re2::RE2::ANCHOR_START : re2::RE2::UNANCHORED, &match, 1))
 	{
-		re2->lastIndex +=
-			str.isBuffer ? match.data() - str.data + match.size() - str.byteIndex : toUtf16Index(str.isAscii, str.data + str.byteIndex, match.data() + match.size());
+		re2->lastIndex = str.toIndex(match.data() + match.size());
 		info.GetReturnValue().Set(true);
 		return;
 	}

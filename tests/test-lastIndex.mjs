@@ -22,6 +22,64 @@ const outcome = (re, operation, str, lastIndex) => {
   };
 };
 
+test('test lastIndex inside a surrogate pair: the next character', t => {
+  const at = (pattern, flags, lastIndex) => {
+    const re = new RE2(pattern, flags);
+    re.lastIndex = lastIndex;
+    return re;
+  };
+
+  for (const [str, index] of [
+    ['😀a', 2],
+    ['é😀a', 3],
+    ['😀'.repeat(1000) + 'a', 2000]
+  ]) {
+    for (const flags of ['dgu', 'duy', 'dguy']) {
+      let re = at('(a)', flags, index - 1);
+      const result = re.exec(str);
+      t.equal(result.index, index);
+      t.deepEqual([...result.indices], Array(2).fill([index, index + 1]));
+      t.equal(re.lastIndex, index + 1);
+
+      re = at('a', flags, index - 1);
+      t.ok(re.test(str));
+      t.equal(re.lastIndex, index + 1);
+
+      t.deepEqual(
+        [...at('a', flags, index - 1).offsets(str)],
+        [index, index + 1]
+      );
+    }
+
+    let re = at('a', 'duy', index - 1);
+    const result = str.match(re);
+    t.equal(result.index, index);
+    t.deepEqual([...result.indices], [[index, index + 1]]);
+    t.equal(re.lastIndex, index + 1);
+
+    for (const replacement of ['-', () => '-']) {
+      re = at('a', 'uy', index - 1);
+      t.equal(str.replace(re, replacement), str.slice(0, -1) + '-');
+      t.equal(re.lastIndex, index + 1);
+    }
+  }
+});
+
+test('test lastIndex: ++ after an empty match ends the loop', t => {
+  const re = new RE2('x*', 'gu');
+  const found = [];
+  for (let match; (match = re.exec('😀xx😀')) && found.length < 9;) {
+    found.push([match.index, match[0]]);
+    if (!match[0]) ++re.lastIndex;
+  }
+  t.deepEqual(found, [
+    [0, ''],
+    [2, 'xx'],
+    [4, ''],
+    [6, '']
+  ]);
+});
+
 for (const [name, operation] of Object.entries(operations)) {
   test('test lastIndex like RegExp: ' + name, t => {
     for (const flags of ['u', 'gu', 'uy', 'guy']) {

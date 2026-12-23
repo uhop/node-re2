@@ -87,7 +87,7 @@ NAN_METHOD(WrappedRE2::Match)
 	// form a result
 
 	const bool needIndices = !re2->global && re2->hasIndices;
-	const size_t indexOffset = re2->sticky ? re2->lastIndex : 0;
+	const size_t indexOffset = str.index;
 	auto result = Nan::New<v8::Array>(), indices = Nan::New<v8::Array>();
 
 	if (str.isBuffer)
@@ -163,8 +163,7 @@ NAN_METHOD(WrappedRE2::Match)
 	}
 	else if (re2->sticky)
 	{
-		re2->lastIndex +=
-			str.isBuffer ? groups[0].data() - str.data + groups[0].size() - byteIndex : toUtf16Index(str.isAscii, str.data + byteIndex, groups[0].data() + groups[0].size());
+		re2->lastIndex = str.toIndex(groups[0].data() + groups[0].size());
 	}
 
 	if (!re2->global)

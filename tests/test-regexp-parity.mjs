@@ -299,6 +299,9 @@ const OPERATIONS = {
   }
 };
 
+const usesLastIndex = ({global, sticky}, name) =>
+  (global || sticky) && !['matchAll', 'search', 'split'].includes(name);
+
 const call = fc.record({
   name: fc.constantFrom(...Object.keys(OPERATIONS)),
   text: fc.array(fc.nat(99), {maxLength: 10}),
@@ -313,9 +316,12 @@ const call = fc.record({
 const run = (re, {name, text, lastIndex, options}, chars) => {
   const input = text.map(index => chars[index % chars.length]).join('');
   if (lastIndex !== undefined) re.lastIndex = lastIndex;
+  const start = re.lastIndex;
+  const isMoved = re instanceof RegExp && input.codePointAt(start - 1) > 0xffff;
   // inside a surrogate pair, RE2 starts from the next character, RegExp from this one
-  if (input.codePointAt(re.lastIndex - 1) > 0xffff) ++re.lastIndex;
+  if (isMoved) ++re.lastIndex;
   const result = OPERATIONS[name](re, input, options);
+  if (isMoved && !usesLastIndex(re, name)) re.lastIndex = start;
   return {name, input, result, lastIndex: re.lastIndex};
 };
 

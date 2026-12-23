@@ -314,8 +314,18 @@ void StrVal::setIndex(size_t newIndex)
 		return;
 	}
 
-	byteIndex = index < newIndex ? getUtf16PositionByCounter(data, size, byteIndex, newIndex - index) : getUtf16PositionByCounter(data, size, 0, newIndex);
-	index = newIndex;
+	if (index > newIndex)
+	{
+		byteIndex = index = 0;
+	}
+	// Inside a surrogate pair, go on to the next character. A step back, as in ECMA-262,
+	// would trap a loop that increments lastIndex.
+	while (index < newIndex && byteIndex < size)
+	{
+		const size_t charSize = getUtf8CharSize(data[byteIndex]);
+		byteIndex += charSize;
+		index += charSize == 4 ? 2 : 1;
+	}
 }
 
 static char null_buffer[] = {'\0'};

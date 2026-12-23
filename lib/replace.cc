@@ -305,8 +305,7 @@ static void replaceAll(
 		auto offset = match.data() - data;
 		if (!Sink::isDryRun && !re2->global && re2->sticky)
 		{
-			re2->lastIndex +=
-				replacee.isBuffer ? offset + match.size() - byteIndex : toUtf16Index(replacee.isAscii, data + byteIndex, match.data() + match.size());
+			re2->lastIndex = replacee.toIndex(match.data() + match.size());
 		}
 		if (match.data() == data || offset > static_cast<long>(byteIndex))
 		{
@@ -541,7 +540,7 @@ static bool replace(
 		}
 		if (!re2->global && re2->sticky)
 		{
-			re2->lastIndex += replacee.isBuffer ? offset + match.size() - byteIndex : toUtf16Index(replacee.isAscii, data + byteIndex, match.data() + match.size());
+			re2->lastIndex = replacee.toIndex(match.data() + match.size());
 		}
 		if (match.data() == data || offset > static_cast<long>(byteIndex))
 		{
