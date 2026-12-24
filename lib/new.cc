@@ -122,8 +122,6 @@ NAN_METHOD(WrappedRE2::New)
 		needFlags = false;
 	}
 
-	bool needConversion = true;
-
 	auto binPattern = getBinaryData(info[0]);
 
 	if (binPattern.isBinary)
@@ -174,14 +172,12 @@ NAN_METHOD(WrappedRE2::New)
 		}
 		if (re2)
 		{
-			const auto &pattern = re2->regexp.pattern();
-			size = pattern.size();
-			buffer.resize(size);
-			data = &buffer[0];
-			memcpy(data, pattern.data(), size);
-			needConversion = false;
-
+			// not the translated pattern: it includes the m flag of the original
 			source = re2->source;
+			size = source.size();
+			buffer.assign(source.begin(), source.end());
+			buffer.push_back('\0');
+			data = &buffer[0];
 
 			if (needFlags)
 			{
@@ -235,7 +231,7 @@ NAN_METHOD(WrappedRE2::New)
 		}
 	}
 
-	if (needConversion && translateRegExp(data, size, multiline, buffer))
+	if (translateRegExp(data, size, multiline, buffer))
 	{
 		size = buffer.size() - 1;
 		data = &buffer[0];
