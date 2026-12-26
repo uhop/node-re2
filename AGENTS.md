@@ -48,7 +48,7 @@ node-re2/
 │   ├── wrapped_re2.h     # WrappedRE2 class definition (core C++ wrapper)
 │   ├── wrapped_re2_set.h # WrappedRE2Set class definition (RE2.Set wrapper)
 │   ├── isolate_data.h    # Per-isolate data struct for thread-safe addon state
-│   ├── external_memory.h # Reports native memory to V8, by the longest text scanned
+│   ├── external_memory.h # Reports native memory to V8
 │   ├── new.cc            # Constructor: parse pattern/flags, create RE2 instance
 │   ├── exec.cc           # RE2.prototype.exec() implementation
 │   ├── test.cc           # RE2.prototype.test() implementation
@@ -91,7 +91,7 @@ node-re2/
 
 - **Do not modify vendored code.** Never edit files under `vendor/`. They are git submodules.
 - **Do not modify or delete test expectations** without understanding why they changed.
-- **No narrating comments.** Comments are short *why*-markers only — a non-trivial decision or constraint, an algorithm reference, or required JSDoc. Never restate *what* the code does.
+- **No narrating comments.** Comments are short *why*-markers only — a non-trivial constraint, an algorithm reference, or required JSDoc. Never restate *what* the code does, and never record a decision.
 - **Keep `re2.js` and `re2.d.ts` in sync.** All public API exposed from `re2.js` must be typed in `re2.d.ts`.
 - **The addon must build on all supported platforms:** Linux (x64, arm64, Alpine), macOS (x64, arm64), Windows (x64, arm64).
 - **RE2 is always Unicode-mode.** The `u` flag is always added implicitly.
