@@ -348,3 +348,24 @@ test('general flags 2nd', t => {
   re = new RE2(/a/s, 'smigyu');
   t.equal(re.flags, 'gimsuy');
 });
+
+test('general m flag of a copy', t => {
+  const text = 'one\ntwo';
+  const single = new RE2('^\\w+$', 'gu');
+  const multi = new RE2('^\\w+$', 'gmu');
+
+  let re = new RE2(single, 'gmu');
+  t.equal(re.flags, 'gmu');
+  t.equal(re.source, single.source);
+  t.deepEqual(text.match(re), ['one', 'two']);
+
+  re = new RE2(multi, 'gu');
+  t.equal(re.flags, 'gu');
+  t.equal(re.source, multi.source);
+  t.equal(text.match(re), null);
+
+  // the same flags
+  t.equal(text.match(new RE2(single)), null);
+  t.deepEqual(text.match(new RE2(multi)), ['one', 'two']);
+  t.deepEqual(text.match(new RE2(multi, 'gmu')), ['one', 'two']);
+});
