@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <string>
 #include <nan.h>
 #include <re2/re2.h>
@@ -88,6 +89,15 @@ inline bool isBinaryValue(const v8::Local<v8::Value> &arg)
 	return arg->IsArrayBufferView() || arg->IsArrayBuffer() || arg->IsSharedArrayBuffer();
 }
 
+// the copies of an object share it: RE2 is immutable, apart from its own cache
+struct CompiledPattern
+{
+	CompiledPattern(const re2::StringPiece &pattern, const re2::RE2::Options &options) : regexp(pattern, options) {}
+
+	const re2::RE2 regexp;
+	ExternalMemory externalMemory;
+};
+
 class WrappedRE2 : public Nan::ObjectWrap
 {
 private:
@@ -100,7 +110,8 @@ private:
 		const bool &m,
 		const bool &s,
 		const bool &y,
-		const bool &d) : regexp(pattern, options),
+		const bool &d) : compiled(std::make_shared<CompiledPattern>(pattern, options)),
+						 regexp(compiled->regexp),
 						 source(src),
 						 global(g),
 						 ignoreCase(i),
@@ -110,6 +121,18 @@ private:
 						 hasIndices(d),
 						 lastIndex(0),
 						 hasNonWordBoundary(pattern.find("\\B") != re2::StringPiece::npos) {}
+
+	WrappedRE2(const WrappedRE2 &original, bool g, bool y, bool d) : compiled(original.compiled),
+																	 regexp(compiled->regexp),
+																	 source(original.source),
+																	 global(g),
+																	 ignoreCase(original.ignoreCase),
+																	 multiline(original.multiline),
+																	 dotAll(original.dotAll),
+																	 sticky(y),
+																	 hasIndices(d),
+																	 lastIndex(0),
+																	 hasNonWordBoundary(original.hasNonWordBoundary) {}
 
 	static NAN_METHOD(New);
 	static NAN_METHOD(ToString);
@@ -166,7 +189,8 @@ public:
 	static std::atomic<UnicodeWarningLevels> unicodeWarningLevel;
 	static std::atomic<bool> alreadyWarnedAboutUnicode;
 
-	re2::RE2 regexp;
+	const std::shared_ptr<CompiledPattern> compiled;
+	const re2::RE2 &regexp;
 	std::string source;
 	bool global;
 	bool ignoreCase;
@@ -201,7 +225,6 @@ public:
 	friend struct PrepareLastString;
 
 private:
-	ExternalMemory externalMemory;
 	Nan::Persistent<v8::Value> lastString; // weak pointer
 	Nan::Persistent<v8::Object> lastCache; // weak pointer
 	StrVal lastStringValue, smallStringValue;
@@ -214,7 +237,7 @@ private:
 struct PrepareLastString
 {
 	PrepareLastString(WrappedRE2 *re2, const v8::Local<v8::Value> &arg, bool ignoreLastIndex = false) : re2(re2), value(re2->prepareArgument(arg, ignoreLastIndex)) {
-		re2->externalMemory.reportText(value.size);
+		re2->compiled->externalMemory.reportText(value.size);
 	}
 
 	~PrepareLastString() {

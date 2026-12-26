@@ -122,6 +122,7 @@ NAN_METHOD(WrappedRE2::New)
 		needFlags = false;
 	}
 
+	const WrappedRE2 *original = nullptr;
 	auto binPattern = getBinaryData(info[0]);
 
 	if (binPattern.isBinary)
@@ -164,16 +165,15 @@ NAN_METHOD(WrappedRE2::New)
 	}
 	else if (info[0]->IsObject() && !info[0]->IsString())
 	{
-		WrappedRE2 *re2 = nullptr;
 		auto object = info[0]->ToObject(context).ToLocalChecked();
 		if (WrappedRE2::HasInstance(object))
 		{
-			re2 = Nan::ObjectWrap::Unwrap<WrappedRE2>(object);
+			original = Nan::ObjectWrap::Unwrap<WrappedRE2>(object);
 		}
-		if (re2)
+		if (original)
 		{
 			// not the translated pattern: it includes the m flag of the original
-			source = re2->source;
+			source = original->source;
 			size = source.size();
 			buffer.assign(source.begin(), source.end());
 			buffer.push_back('\0');
@@ -181,13 +181,13 @@ NAN_METHOD(WrappedRE2::New)
 
 			if (needFlags)
 			{
-				global = re2->global;
-				ignoreCase = re2->ignoreCase;
-				multiline = re2->multiline;
-				dotAll = re2->dotAll;
+				global = original->global;
+				ignoreCase = original->ignoreCase;
+				multiline = original->multiline;
+				dotAll = original->dotAll;
 				unicode = true;
-				sticky = re2->sticky;
-				hasIndices = re2->hasIndices;
+				sticky = original->sticky;
+				hasIndices = original->hasIndices;
 				needFlags = false;
 			}
 		}
@@ -229,6 +229,14 @@ NAN_METHOD(WrappedRE2::New)
 		default:
 			break;
 		}
+	}
+
+	// the g, y, and d flags don't change the compiled pattern
+	if (original && ignoreCase == original->ignoreCase && multiline == original->multiline && dotAll == original->dotAll)
+	{
+		(new WrappedRE2(*original, global, sticky, hasIndices))->Wrap(info.This());
+		info.GetReturnValue().Set(info.This());
+		return;
 	}
 
 	if (translateRegExp(data, size, multiline, buffer))

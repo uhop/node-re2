@@ -1,6 +1,8 @@
 import test from 'tape-six';
 import {default as RE2} from '../re2.js';
 import {Buffer} from 'node:buffer';
+import {setFlagsFromString} from 'node:v8';
+import {runInNewContext} from 'node:vm';
 
 // utilities
 
@@ -368,4 +370,40 @@ test('general m flag of a copy', t => {
   t.equal(text.match(new RE2(single)), null);
   t.deepEqual(text.match(new RE2(multi)), ['one', 'two']);
   t.deepEqual(text.match(new RE2(multi, 'gmu')), ['one', 'two']);
+});
+
+test('general i and s flags of a copy', t => {
+  const plain = new RE2('^a.b$', 'u');
+  const both = new RE2('^a.b$', 'isu');
+
+  t.ok(plain.test('a-b'));
+  t.notOk(plain.test('A-b'));
+  t.notOk(plain.test('a\nb'));
+  t.ok(both.test('A\nb'));
+
+  t.ok(new RE2(plain, 'iu').test('A-b'));
+  t.notOk(new RE2(plain, 'iu').test('a\nb'));
+  t.ok(new RE2(plain, 'su').test('a\nb'));
+  t.notOk(new RE2(plain, 'su').test('A-b'));
+
+  t.notOk(new RE2(both, 'su').test('A-b'));
+  t.notOk(new RE2(both, 'iu').test('a\nb'));
+  t.ok(new RE2(both).test('A\nb'));
+  t.ok(new RE2(both, 'gisuy').test('A\nb'));
+});
+
+test('general a copy outlives the original', async t => {
+  setFlagsFromString('--expose_gc');
+  const gc = runInNewContext('gc');
+
+  let re = new RE2('(\\w+)@(\\w+)', 'gu');
+  t.ok(re.test('joe@example'));
+  const copy = new RE2(re);
+  const ref = new WeakRef(re);
+  re = null;
+  await new Promise(resolve => setImmediate(resolve));
+  gc();
+
+  t.equal(ref.deref(), undefined);
+  t.deepEqual([...copy.exec('ann@test')], ['ann@test', 'ann', 'test']);
 });

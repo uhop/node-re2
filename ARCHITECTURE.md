@@ -61,8 +61,8 @@ Each RegExp method has its own `.cc` file for maintainability:
 | --------------- | ---------------------------------------------------------------- |
 | `addon.cc`      | Node.js module initialization, registers all methods/accessors   |
 | `isolate_data.h` | Per-isolate data struct (`AddonData`) for thread-safe addon state |
-| `external_memory.h` | Reports an estimate of the DFA cache of an `RE2` object to V8, so dropped objects are collected; `RE2.Set` has none |
-| `wrapped_re2.h` | `WrappedRE2` class: holds `re2::RE2*`, flags, lastIndex, source; `findMatch()` wraps every search so a `\B` match cannot land inside a character |
+| `external_memory.h` | Reports an estimate of the DFA cache of a compiled pattern to V8, so dropped objects are collected; `RE2.Set` has none |
+| `wrapped_re2.h` | `WrappedRE2` class: holds flags, lastIndex, source, and a `CompiledPattern` (the `re2::RE2` and its reported memory), which copies with the same `i`, `m`, and `s` flags share, such as the copy that `matchAll()` makes; `findMatch()` wraps every search so a `\B` match cannot land inside a character |
 | `new.cc`        | Constructor: parses pattern + flags, translates syntax, creates RE2 instance |
 | `exec.cc`       | `exec()` — find match with capture groups                       |
 | `test.cc`       | `test()` — boolean match check                                  |

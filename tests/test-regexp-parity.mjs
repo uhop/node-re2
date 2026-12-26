@@ -239,13 +239,15 @@ const render = (root, {chars, features, flags}, isRegExp) => {
   return visit(root, false).source;
 };
 
+const flagSet = fc.subarray([...'dgimsy']).map(flags => flags.join('') + 'u');
+
 // a character set and features of its own for each case: swarm testing
 const pattern = fc
   .record({
     root: node,
     chars: fc.subarray(CHARS, {minLength: 1, maxLength: 6}),
     features: fc.subarray(FEATURES),
-    flags: fc.subarray([...'dgimsy']).map(flags => flags.join('') + 'u')
+    flags: flagSet
   })
   .map(({root, ...options}) => ({
     source: render(root, options, false),
@@ -338,6 +340,31 @@ test('generated patterns: the same results as RegExp', async t => {
           throw new Error(
             inspect({source, regExpSource, flags, actual, expected}, {depth: 6})
           );
+      }
+    },
+    params
+  );
+});
+
+test('generated patterns: a copy matches as a new object', async t => {
+  await t.prop(
+    [pattern, flagSet, fc.array(call, {minLength: 1, maxLength: 3})],
+    ({source, flags, chars}, copyFlags, calls) => {
+      const original = new RE2(source, flags);
+      const pairs = [
+        [original, new RE2(source, flags)],
+        [new RE2(original), new RE2(source, flags)],
+        [new RE2(original, copyFlags), new RE2(source, copyFlags)]
+      ];
+      for (const item of calls) {
+        for (const [re, expectedRe] of pairs) {
+          const actual = run(re, item, chars);
+          const expected = run(expectedRe, item, chars);
+          if (!isDeepStrictEqual(actual, expected))
+            throw new Error(
+              inspect({source, flags, copyFlags, actual, expected}, {depth: 6})
+            );
+        }
       }
     },
     params
