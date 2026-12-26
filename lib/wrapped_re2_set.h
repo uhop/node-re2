@@ -4,6 +4,7 @@
 #include <re2/re2.h>
 #include <re2/set.h>
 
+#include "./external_memory.h"
 #include "./isolate_data.h"
 
 #include <string>
@@ -37,6 +38,7 @@ private:
 	static NAN_GETTER(GetMaxMem);
 
 	re2::RE2::Set set;
+	ExternalMemory externalMemory;
 	std::vector<std::string> sources;
 	std::string combinedSource;
 	std::string flags;

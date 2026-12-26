@@ -15,7 +15,7 @@ lib/                      # C++ source code (native addon)
 ├── wrapped_re2.h         # WrappedRE2 class definition (core C++ wrapper)
 ├── wrapped_re2_set.h     # WrappedRE2Set class definition (RE2.Set wrapper)
 ├── isolate_data.h        # Per-isolate data struct for thread-safe addon state
-├── external_memory.h     # Reports native memory to V8, by the longest text scanned
+├── external_memory.h     # Reports native memory to V8
 ├── new.cc                # Constructor: parse pattern/flags, create RE2 instance
 ├── exec.cc               # RE2.prototype.exec() implementation
 ├── test.cc               # RE2.prototype.test() implementation
@@ -61,7 +61,7 @@ Each RegExp method has its own `.cc` file for maintainability:
 | --------------- | ---------------------------------------------------------------- |
 | `addon.cc`      | Node.js module initialization, registers all methods/accessors   |
 | `isolate_data.h` | Per-isolate data struct (`AddonData`) for thread-safe addon state |
-| `external_memory.h` | Reports an estimate of the DFA cache of a compiled pattern to V8, so dropped objects are collected; `RE2.Set` has none |
+| `external_memory.h` | Reports an estimate of RE2's memory to V8, so dropped objects are collected: the DFA cache by the longest text scanned, and for `RE2.Set` the compiled patterns by their size too |
 | `wrapped_re2.h` | `WrappedRE2` class: holds flags, lastIndex, source, and a `CompiledPattern` (the `re2::RE2` and its reported memory), which copies with the same `i`, `m`, and `s` flags share, such as the copy that `matchAll()` makes; `findMatch()` wraps every search so a `\B` match cannot land inside a character, and `findByCharacter()` in `addon.cc` goes on from there in linear time |
 | `new.cc`        | Constructor: parses pattern + flags, translates syntax, creates RE2 instance |
 | `exec.cc`       | `exec()` — find match with capture groups                       |

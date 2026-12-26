@@ -509,6 +509,7 @@ NAN_METHOD(WrappedRE2Set::New)
 
 	std::unique_ptr<WrappedRE2Set> set(new WrappedRE2Set(options, anchor, flagsToString(flags)));
 	std::vector<char> buffer;
+	size_t patternSize = 0;
 
 	for (auto &value : patterns)
 	{
@@ -594,6 +595,7 @@ NAN_METHOD(WrappedRE2Set::New)
 			return Nan::ThrowSyntaxError(error.c_str());
 		}
 		set->sources.push_back(source);
+		patternSize += size;
 	}
 
 	if (!set->set.Compile())
@@ -601,6 +603,7 @@ NAN_METHOD(WrappedRE2Set::New)
 		return Nan::ThrowError("RE2.Set could not be compiled.");
 	}
 
+	set->externalMemory.reportPatterns(patternSize);
 	set->combinedSource = makeCombinedSource(set->sources);
 	set->Wrap(info.This());
 	set.release();
@@ -623,6 +626,7 @@ NAN_METHOD(WrappedRE2Set::Test)
 	{
 		return;
 	}
+	re2set->externalMemory.reportText(str.size);
 
 	re2::RE2::Set::ErrorInfo errorInfo{re2::RE2::Set::kNoError};
 	bool matched = re2set->set.Match(str, nullptr, &errorInfo);
@@ -664,6 +668,7 @@ NAN_METHOD(WrappedRE2Set::Match)
 	{
 		return;
 	}
+	re2set->externalMemory.reportText(str.size);
 
 	std::vector<int> matches;
 	re2::RE2::Set::ErrorInfo errorInfo{re2::RE2::Set::kNoError};
