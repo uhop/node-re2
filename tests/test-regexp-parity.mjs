@@ -1,5 +1,5 @@
 import test from 'tape-six';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import 'tape-six-fast-check';
 import {inspect, isDeepStrictEqual} from 'node:util';
 import {RE2} from '../re2.js';
