@@ -45,6 +45,8 @@ const re5 = RE2('\\d+');               // factory (no new)
 
 Supported flags: `g` (global), `i` (ignoreCase), `m` (multiline), `s` (dotAll), `u` (unicode, always on), `y` (sticky), `d` (hasIndices).
 
+`new RE2(pattern, flags, {maxMem})` sets the memory budget of the pattern in bytes (positive integer, default 8 MiB). Raise it for a counted repeat of a large Unicode class that searches a lot of text, such as `\p{L}{2,100}`. Pass `undefined` as `flags` to keep the flags of a `RegExp` or an `RE2`.
+
 ### RegExp methods
 
 - `re.exec(str)` — find match with capture groups.

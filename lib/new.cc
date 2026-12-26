@@ -69,7 +69,7 @@ NAN_METHOD(WrappedRE2::New)
 	auto context = Nan::GetCurrentContext();
 	bool needFlags = true;
 
-	if (info.Length() > 1)
+	if (info.Length() > 1 && !info[1]->IsUndefined())
 	{
 		if (info[1]->IsString())
 		{
@@ -120,6 +120,13 @@ NAN_METHOD(WrappedRE2::New)
 		}
 		size = 0;
 		needFlags = false;
+	}
+
+	// before the pattern is read: a getter of the options can run JS
+	int64_t maxMem = 0;
+	if (info.Length() > 2 && !parseMaxMem(info[2], maxMem))
+	{
+		return Nan::ThrowTypeError("Invalid maxMem option for RE2: must be a positive integer.");
 	}
 
 	const WrappedRE2 *original = nullptr;
@@ -231,12 +238,21 @@ NAN_METHOD(WrappedRE2::New)
 		}
 	}
 
-	// the g, y, and d flags don't change the compiled pattern
-	if (original && ignoreCase == original->ignoreCase && multiline == original->multiline && dotAll == original->dotAll)
+	if (original)
 	{
-		(new WrappedRE2(*original, global, sticky, hasIndices))->Wrap(info.This());
-		info.GetReturnValue().Set(info.This());
-		return;
+		const auto originalMaxMem = original->regexp.options().max_mem();
+		if (!maxMem)
+		{
+			maxMem = originalMaxMem;
+		}
+
+		// the g, y, and d flags don't change the compiled pattern
+		if (ignoreCase == original->ignoreCase && multiline == original->multiline && dotAll == original->dotAll && maxMem == originalMaxMem)
+		{
+			(new WrappedRE2(*original, global, sticky, hasIndices))->Wrap(info.This());
+			info.GetReturnValue().Set(info.This());
+			return;
+		}
 	}
 
 	if (translateRegExp(data, size, multiline, buffer))
@@ -252,6 +268,10 @@ NAN_METHOD(WrappedRE2::New)
 	options.set_one_line(!multiline); // to track this state, otherwise it is ignored
 	options.set_dot_nl(dotAll);
 	options.set_log_errors(false); // inappropriate when embedding
+	if (maxMem)
+	{
+		options.set_max_mem(maxMem);
+	}
 
 	std::unique_ptr<WrappedRE2> re2(new WrappedRE2(re2::StringPiece(data, size), options, source, global, ignoreCase, multiline, dotAll, sticky, hasIndices));
 	if (!re2->regexp.ok())

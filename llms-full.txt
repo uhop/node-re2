@@ -51,7 +51,7 @@ import { RE2 } from 're2';
 
 ## Construction
 
-`new RE2(pattern[, flags])` or `RE2(pattern[, flags])` (factory mode).
+`new RE2(pattern[, flags][, options])` or `RE2(pattern[, flags][, options])` (factory mode).
 
 Pattern can be:
 - **String**: `new RE2('\\d+')`
@@ -69,7 +69,16 @@ Supported flags:
 - `y` — sticky (match at lastIndex only)
 - `d` — hasIndices (include index info for capture groups)
 
-Invalid patterns throw `SyntaxError`. Patterns with backreferences or lookahead throw `SyntaxError`.
+Without `flags`, or with `undefined`, the flags of a `RegExp` or an `RE2` are kept.
+
+- `options.maxMem` — memory budget of the pattern in bytes (positive integer). Default 8 MiB. A counted repeat of a large Unicode class makes a program that outgrows the default, such as `\p{L}{2,16}` and up. RE2 then matches with a much slower engine, and it throws `SyntaxError` when the pattern doesn't compile at all. A larger budget keeps the fast engine: 64 MiB is enough for `\p{L}{2,100}`. The cost is memory, and a slower first search. Copies of the object keep the budget.
+
+```js
+const name = new RE2('\\p{L}{2,100}', 'gu', {maxMem: 64 * 1024 * 1024});
+const copy = new RE2(name, undefined, {maxMem: 16 * 1024 * 1024}); // the flags are kept
+```
+
+Invalid patterns throw `SyntaxError`. Patterns with backreferences or lookahead throw `SyntaxError`. An invalid `maxMem` throws `TypeError`.
 
 ## Properties
 

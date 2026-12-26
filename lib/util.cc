@@ -1,5 +1,7 @@
 #include "./util.h"
 
+#include <cmath>
+
 void consoleCall(const v8::Local<v8::String> &methodName, v8::Local<v8::Value> text)
 {
 	auto context = Nan::GetCurrentContext();
@@ -61,4 +63,32 @@ v8::Local<v8::String> callToString(const v8::Local<v8::Object> &object)
 
 	Nan::Utf8String val(result->ToString(context).ToLocalChecked());
 	return Nan::New(std::string(*val, val.length())).ToLocalChecked();
+}
+
+bool parseMaxMem(const v8::Local<v8::Value> &options, int64_t &maxMem)
+{
+	if (!options->IsObject())
+	{
+		return true;
+	}
+
+	v8::Local<v8::Value> value;
+	if (!Nan::Get(options.As<v8::Object>(), Nan::New("maxMem").ToLocalChecked()).ToLocal(&value))
+	{
+		return false;
+	}
+	if (value->IsUndefined() || value->IsNull())
+	{
+		return true;
+	}
+
+	// the largest integer that a JS number represents exactly is 2^53 - 1
+	const double number = value->IsNumber() ? value.As<v8::Number>()->Value() : 0;
+	if (!(number >= 1 && number <= 9007199254740991.0 && std::floor(number) == number))
+	{
+		return false;
+	}
+
+	maxMem = static_cast<int64_t>(number);
+	return true;
 }

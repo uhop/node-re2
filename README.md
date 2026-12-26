@@ -286,6 +286,7 @@ npx nano-bench bench/set-match.mjs
 
 ### Other features
 
+* [`new RE2(pattern, flags, {maxMem})`](https://github.com/uhop/node-re2/wiki/Good-practices#raise-maxmem-for-a-counted-repeat-of-a-large-class) &mdash; raise the memory budget of a pattern that repeats a large Unicode class many times, such as `\p{L}{2,100}`.
 * [Length helpers and `internalSource`](https://github.com/uhop/node-re2/wiki/Helpers) &mdash; convert between UTF-8 and UTF-16 sizes, and inspect the RE2-translated pattern.
 * [`RE2.unicodeWarningLevel`](https://github.com/uhop/node-re2/wiki/Unicode-support#unicode-warning-level) &mdash; decide what happens when a non-Unicode regular expression is created.
 

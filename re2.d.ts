@@ -73,6 +73,10 @@ declare module 're2' {
     split(str: RE2BinaryInput, limit?: number): Buffer[];
   }
 
+  interface RE2Options {
+    maxMem?: number;
+  }
+
   interface RE2SetOptions {
     anchor?: 'unanchored' | 'start' | 'both';
     maxMem?: number;
@@ -106,13 +110,16 @@ declare module 're2' {
   }
 
   interface RE2Constructor extends RegExpConstructor {
-    new (pattern: RE2BinaryInput | RegExp | RE2 | string): RE2;
     new (
-      pattern: RE2BinaryInput | string,
-      flags?: string | RE2BinaryInput
+      pattern: RE2BinaryInput | RegExp | RE2 | string,
+      flags?: string | RE2BinaryInput,
+      options?: RE2Options
     ): RE2;
-    (pattern: RE2BinaryInput | RegExp | RE2 | string): RE2;
-    (pattern: RE2BinaryInput | string, flags?: string | RE2BinaryInput): RE2;
+    (
+      pattern: RE2BinaryInput | RegExp | RE2 | string,
+      flags?: string | RE2BinaryInput,
+      options?: RE2Options
+    ): RE2;
     readonly prototype: RE2;
 
     unicodeWarningLevel: 'nothing' | 'warnOnce' | 'warn' | 'throw';

@@ -13,6 +13,9 @@ function test_constructors() {
   const re8 = RE2('abc', 'gi');
   const re9 = RE2(Buffer.from('abc'));
   const re10 = RE2(/abc/i);
+  const re11 = new RE2('abc', 'gi', {maxMem: 16 * 1024 * 1024});
+  const re12 = new RE2(re1, undefined, {maxMem: 16 * 1024 * 1024});
+  const re13 = RE2(/abc/i, 'g', {});
   assertType<RE2>(re1);
   assertType<RE2>(re2);
   assertType<RE2>(re3);
@@ -23,6 +26,9 @@ function test_constructors() {
   assertType<RE2>(re8);
   assertType<RE2>(re9);
   assertType<RE2>(re10);
+  assertType<RE2>(re11);
+  assertType<RE2>(re12);
+  assertType<RE2>(re13);
 }
 
 function test_properties() {
