@@ -22,7 +22,15 @@ public:
 	// for a set: its many compiled patterns outweigh the cache
 	void reportPatterns(size_t size)
 	{
-		patterns = std::min(size, kMaxPatterns);
+		program = static_cast<int>(std::min(size, kMaxPatterns)) * kProgramPerByte;
+		update();
+	}
+
+	// for an object: a small program isn't worth the time of a call to V8
+	void reportProgram(int instructions)
+	{
+		if (instructions < kLargeProgram) return;
+		program = std::min(instructions, kMaxProgram) * kProgramPerInstruction;
 		update();
 	}
 
@@ -36,15 +44,16 @@ public:
 private:
 	static constexpr size_t kMaxText = 64 * 1024, kMaxPatterns = 1024 * 1024;
 	static constexpr int kCachePerByte = 4, kProgramPerByte = 32;
+	static constexpr int kLargeProgram = 512, kMaxProgram = 16 * 1024, kProgramPerInstruction = 64;
 
 	void update()
 	{
-		const int total = static_cast<int>(patterns) * kProgramPerByte + static_cast<int>(longest) * kCachePerByte;
+		const int total = program + static_cast<int>(longest) * kCachePerByte;
 		if (total == reported) return;
 		Nan::AdjustExternalMemory(total - reported);
 		reported = total;
 	}
 
-	size_t patterns = 0, longest = 0;
-	int reported = 0;
+	size_t longest = 0;
+	int program = 0, reported = 0;
 };

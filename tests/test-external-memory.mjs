@@ -28,6 +28,11 @@ test('test dropped objects that scanned a long text are collected', async t => {
   t.ok(collected > COUNT / 2);
 });
 
+test('test dropped objects with a large compiled pattern are collected', async t => {
+  const collected = await countCollected(() => new RE2('^\\p{L}+$', 'u'));
+  t.ok(collected > COUNT / 2);
+});
+
 test('test dropped sets that scanned a long text are collected', async t => {
   const text = Buffer.alloc(100_000, 'b');
   const collected = await countCollected(i => {

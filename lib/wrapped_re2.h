@@ -92,7 +92,10 @@ inline bool isBinaryValue(const v8::Local<v8::Value> &arg)
 // the copies of an object share it: RE2 is immutable, apart from its own cache
 struct CompiledPattern
 {
-	CompiledPattern(const re2::StringPiece &pattern, const re2::RE2::Options &options) : regexp(pattern, options) {}
+	CompiledPattern(const re2::StringPiece &pattern, const re2::RE2::Options &options) : regexp(pattern, options)
+	{
+		externalMemory.reportProgram(regexp.ProgramSize());
+	}
 
 	// the same pattern that skips whole characters itself, or null when it doesn't compile
 	const re2::RE2 *getByCharacter()
