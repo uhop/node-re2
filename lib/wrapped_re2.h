@@ -94,9 +94,30 @@ struct CompiledPattern
 {
 	CompiledPattern(const re2::StringPiece &pattern, const re2::RE2::Options &options) : regexp(pattern, options) {}
 
+	// the same pattern that skips whole characters itself, or null when it doesn't compile
+	const re2::RE2 *getByCharacter()
+	{
+		if (!byCharacter)
+		{
+			byCharacter = std::make_unique<re2::RE2>("(?s:.*?)(" + regexp.pattern() + ")", regexp.options());
+		}
+		return byCharacter->ok() ? byCharacter.get() : nullptr;
+	}
+
 	const re2::RE2 regexp;
 	ExternalMemory externalMemory;
+
+private:
+	std::unique_ptr<re2::RE2> byCharacter;
 };
+
+inline bool isInsideCharacter(const re2::StringPiece &match, const re2::StringPiece &text, size_t end)
+{
+	const size_t position = match.data() - text.data();
+	return match.empty() && position < end && (text[position] & 0xC0) == 0x80;
+}
+
+bool findByCharacter(const re2::RE2 &byCharacter, const re2::StringPiece &text, size_t start, size_t end, re2::StringPiece *groups, int count);
 
 class WrappedRE2 : public Nan::ObjectWrap
 {
@@ -209,15 +230,23 @@ public:
 			return regexp.Match(text, start, end, anchor, groups, count);
 		}
 		re2::StringPiece first;
-		const auto match = count ? groups : &first;
-		while (start <= end && regexp.Match(text, start, end, anchor, match, count ? count : 1))
+		if (!count)
 		{
-			const size_t position = match->data() - text.data();
-			if (match->size() || position == end || (text[position] & 0xC0) != 0x80)
+			groups = &first;
+			count = 1;
+		}
+		while (start <= end && regexp.Match(text, start, end, anchor, groups, count))
+		{
+			if (!isInsideCharacter(*groups, text, end))
 			{
 				return true;
 			}
-			start = position + 1;
+			start = groups->data() - text.data() + 1;
+			if (const auto byCharacter = compiled->getByCharacter())
+			{
+				// skipping such matches one by one takes quadratic time
+				return findByCharacter(*byCharacter, text, start, end, groups, count);
+			}
 		}
 		return false;
 	}

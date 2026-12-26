@@ -2,8 +2,10 @@
 #include "./wrapped_re2_set.h"
 #include "./isolate_data.h"
 
+#include <algorithm>
 #include <mutex>
 #include <unordered_map>
+#include <vector>
 
 static std::mutex addonDataMutex;
 static std::unordered_map<v8::Isolate *, AddonData *> addonDataMap;
@@ -150,6 +152,41 @@ NODE_MODULE_INIT()
 {
 	Nan::HandleScope scope;
 	Nan::Set(module->ToObject(context).ToLocalChecked(), Nan::New("exports").ToLocalChecked(), WrappedRE2::Init());
+}
+
+bool findByCharacter(const re2::RE2 &byCharacter, const re2::StringPiece &text, size_t start, size_t end, re2::StringPiece *groups, int count)
+{
+	static const re2::RE2 characters("(?s:.*)");
+
+	std::vector<re2::StringPiece> found(count + 1);
+	const auto &match = found[1]; // of the original pattern
+	while (start <= end)
+	{
+		while (start < end && (text[start] & 0xC0) == 0x80)
+		{
+			++start;
+		}
+
+		const char *last;
+		if (byCharacter.Match(text, start, end, re2::RE2::ANCHOR_START, found.data(), found.size()))
+		{
+			if (!isInsideCharacter(match, text, end))
+			{
+				std::copy_n(found.begin() + 1, count, groups);
+				return true;
+			}
+			last = match.data();
+		}
+		else
+		{
+			// the search ends early at a byte that isn't UTF-8
+			re2::StringPiece valid;
+			characters.Match(text, start, end, re2::RE2::ANCHOR_START, &valid, 1);
+			last = valid.data() + valid.size();
+		}
+		start = last - text.data() + 1;
+	}
+	return false;
 }
 
 WrappedRE2::~WrappedRE2()

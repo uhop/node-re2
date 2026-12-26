@@ -124,3 +124,50 @@ test('test \\b never lands inside a character', t => {
   );
   t.equal(new RE2('\\b').test('中中'), false);
 });
+
+test('test \\B beside a long search takes linear time', t => {
+  // the time of a quadratic search is minutes
+  const count = 50_000;
+  const pattern = 'a.*z|\\B';
+  const re = new RE2(pattern);
+  const start = performance.now();
+
+  for (const unit of ['aé', 'a中', 'a😀']) {
+    const text = unit.repeat(count) + 'a';
+    t.equal(re.test(text), false);
+    t.equal(re.exec(text), null);
+    t.equal(text.search(re), -1);
+    t.equal(text.match(re), null);
+    t.equal(re.test(Buffer.from(text)), false);
+    t.equal(text.search(new RE2(pattern)), -1);
+    t.equal((text + '-').search(re), text.length + 1);
+  }
+
+  t.ok(performance.now() - start < 20_000);
+});
+
+test('test \\B with groups after a position inside a character', t => {
+  const re = new RE2('(?<far>a.*z)|(\\B)(x?)', 'd');
+  const result = re.exec('a中-中-');
+
+  t.equal(result.index, 2);
+  t.deepEqual([...result], ['', undefined, '', '']);
+  t.equal(result.groups.far, undefined);
+  t.deepEqual(result.indices[2], [2, 2]);
+  t.deepEqual(
+    [...'é--é'.matchAll(new RE2('a.*z|\\B', 'g'))].map(match => match.index),
+    [0, 1, 2, 3, 4]
+  );
+});
+
+test('test \\B in bytes that are not UTF-8', t => {
+  const re = new RE2('a.*z|\\B');
+  const search = (...bytes) => re.search(Buffer.from(bytes));
+
+  t.equal(search(0x61, 0xe4, 0xb8, 0xad, 0x61, 0xff, 0x61), -1);
+  t.equal(search(0x61, 0xe4, 0xb8, 0xad, 0x61, 0xff, 0x2d, 0x61), 6);
+  t.equal(search(0x61, 0xe4, 0xb8, 0xad, 0x61, 0xe4, 0xb8, 0x61), -1);
+  t.equal(search(0x61, 0xe4, 0xb8, 0xad, 0x61, 0x80, 0x80, 0x2d), 7);
+  t.equal(search(0x61, 0xe4, 0xb8, 0xad, 0x80, 0x2d), 5);
+  t.equal(search(0x61, 0xe4, 0xb8, 0xad, 0x62, 0xff, 0x61, 0x62, 0x7a), 6);
+});
