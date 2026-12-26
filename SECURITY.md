@@ -98,8 +98,8 @@ report a variant of a known issue:
 - `lastIndex` is checked against the length of the subject in UTF-16 code units (1.25.2),
 - binary input that ends in a truncated UTF-8 character is never read past its end (1.26.1),
 - prebuilt downloads are checked against hashes pinned in the npm package (1.26.0),
-- `split()` with a zero-width pattern (1.27.1) and `replace()` with a function replacer on
-  non-ASCII text (1.27.2) run in linear time,
+- `split()` with a zero-width pattern (1.27.1), `replace()` with a function replacer on non-ASCII
+  text (1.27.2), and a search with `\B` on non-ASCII text (1.28.0) run in linear time,
 - `replace()` keeps its own hold on the subject while a replacer function runs (1.27.3).
 
 ## Supported versions

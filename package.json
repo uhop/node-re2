@@ -1,6 +1,6 @@
 {
   "name": "re2",
-  "version": "1.27.3",
+  "version": "1.28.0",
   "description": "Bindings for RE2: fast, safe alternative to backtracking regular expression engines.",
   "homepage": "https://github.com/uhop/node-re2",
   "bugs": "https://github.com/uhop/node-re2/issues",
@@ -27,7 +27,7 @@
     "fast-check": "^5.0.1",
     "nano-benchmark": "^1.3.0",
     "prettier": "^3.10.3",
-    "tape-six": "^1.18.1",
+    "tape-six": "^1.19.0",
     "tape-six-fast-check": "^1.1.0",
     "typescript": "^7.1.2"
   },
@@ -75,30 +75,5 @@
       "/tests/test-*.*ts"
     ]
   },
-  "artifactHashes": {
-    "darwin-arm64-127": "sha256:2fe2f4e6df8a3183c02492ca66248bea7f69ce40cf89f09cbd27c11f6b204e28",
-    "darwin-arm64-137": "sha256:91317f891d49c37eb1736deb04a766e2c23ff12805d94b02f5b2c9ab286d87a1",
-    "darwin-arm64-147": "sha256:1a7047c267a7d346d233b9faa7857a05b3a97e1c1d843f9f3749ed40c377d46b",
-    "darwin-x64-127": "sha256:9b4400d20c837cb108c043806b6e59a4c74c31dfedaf21bb26eb7d8693e9d2f6",
-    "darwin-x64-137": "sha256:986827243ddb966df18bab1b3cae902498e9a6107052aed1fb2d7971d2fc00e3",
-    "darwin-x64-147": "sha256:67df1b292d10dc994f4a43241c489e300953b75ca58215db2d33fe0cf844b01f",
-    "linux-arm64-127": "sha256:ca2c0c2e7a4e4261dbfc7004fbda8a238aa1328c10b631aa079bb0082bf3d340",
-    "linux-arm64-137": "sha256:5055881d62fc1e3a0fca160f53c9c3c415106059f72fc1025ad3b1d6176fad53",
-    "linux-arm64-147": "sha256:5cd95a45247b46252b4040b68de0f5ed0a12b6cedce6f4c026144ef71997d178",
-    "linux-musl-arm64-127": "sha256:9387a5ca47a21923e4ff2127a0396b40221b635a06fabc3afded0d08f779e802",
-    "linux-musl-arm64-137": "sha256:15a56a6116b137d59c201699fb5d295e3e4cb8c3f63017c008fe654a9a360031",
-    "linux-musl-arm64-147": "sha256:df38df16e96d5af0bc93276b9c01a5dc4777fab6a95bdbec5da6c8d58868f571",
-    "linux-musl-x64-127": "sha256:2514cc66686ce3b1f73ba3fe41671ec9611f2b34189b406301bce8f3e6382832",
-    "linux-musl-x64-137": "sha256:20a7e562ca151979e4ed0f0ea0dd0dbfa11950d0b2a886367e693955fad474ba",
-    "linux-musl-x64-147": "sha256:8219dd4d1f602312441abcab25b4734a62c9f846c818db1aa8b9cfd6cc1fce57",
-    "linux-x64-127": "sha256:edc0d8f84ae90c2f7b63cd2bd17774aeeecbc1ab687b5c5e74c55d5e0291ca3b",
-    "linux-x64-137": "sha256:36666006a0bb56c856634ca164f57baac4c3228582259503fd554082cd8cfad7",
-    "linux-x64-147": "sha256:245432d34a512039f2aff6119213c81ae0c9a524b143164e3b36909488cfda73",
-    "win32-arm64-127": "sha256:5d0960807901296b70cfe8276500d2dd2be8e9a2274d2e1107754cbef872d374",
-    "win32-arm64-137": "sha256:544328dcbceaf35ce94da528385b076ed4fcc09413e2bb08fbc1a4cab7f1ee1e",
-    "win32-arm64-147": "sha256:c98247e461cc97cd2f2c2310065e30c8a531af1a5ec4cfa0046473ded44ccc38",
-    "win32-x64-127": "sha256:9d07df8097b38d8822ee448168e09a9b39e2ca9dbedb9fde0e1488c438cd4a21",
-    "win32-x64-137": "sha256:b05ff24efdac4a4a7fab863a1a5f98d56332615bfb858cdafcb865a8ef96972b",
-    "win32-x64-147": "sha256:76d53df5c161ce39e073e79c255eb9f727c7e9618ad222d186340adb3726b9a5"
-  }
+  "artifactHashes": {}
 }
