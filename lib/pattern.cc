@@ -248,6 +248,19 @@ bool translateRegExp(const char *data, size_t size, bool multiline, std::vector<
 					result += "\\c";
 					i += 2;
 					continue;
+				case 'b':
+					// in a class it is a backspace, which RE2 rejects
+					if (inCharClass)
+					{
+						result += "\\x08";
+						changed = true;
+					}
+					else
+					{
+						result += "\\b";
+					}
+					i += 2;
+					continue;
 				case 'u':
 					if (const uint32_t codePoint = readSurrogatePair(data + i, size - i))
 					{

@@ -70,6 +70,21 @@ test('test source: escaped surrogate pairs', t => {
   t.ok(new RE2.Set(['\\ud83d\\ude00'], 'u').test('x😀'));
 });
 
+test('test source: \\b in a character class', t => {
+  const re = new RE2('[\\b]');
+  t.equal(re.source, '[\\b]');
+  t.equal(re.internalSource, '[\\x08]');
+  t.equal(re.exec('a\b')?.index, 1);
+  t.notOk(re.test('b'));
+
+  t.equal('a\b\t b'.replace(new RE2(/[\b\t]+/g), '-'), 'a- b');
+  t.equal('\b\nx'.replace(new RE2(/[^\b-\n]/), '-'), '\b\n-');
+
+  // outside of a class it is still a word boundary
+  t.equal('ab c'.replace(new RE2(/[a-c]\b/g), '-'), 'a- -');
+  t.equal(new RE2('\\[\\b').internalSource, '\\[\\b');
+});
+
 test('test source backslashes', t => {
   const compare = (source, expected) => {
     const s = new RE2(source).source;
