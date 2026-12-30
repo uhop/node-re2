@@ -85,6 +85,30 @@ test('test source: \\b in a character class', t => {
   t.equal(new RE2('\\[\\b').internalSource, '\\[\\b');
 });
 
+test('test source: empty character classes', t => {
+  const any = new RE2('[^]');
+  t.equal(any.source, '[^]');
+  t.equal(any.internalSource, '[\\x{0}-\\x{10FFFF}]');
+  t.equal('a\n😀'.replace(new RE2(/[^]/g), '-'), '---');
+  t.equal(new RE2(/<[^]*>/).exec('x<a\nb>')?.[0], '<a\nb>');
+
+  const none = new RE2('[]');
+  t.equal(none.source, '[]');
+  t.notOk(none.test('a'));
+  t.notOk(none.test(''));
+  t.equal(new RE2(/[]|b/).exec('ab')?.index, 1);
+
+  // the ] after it is a literal
+  t.notOk(new RE2('[]a]').test(']a]'));
+  t.equal(new RE2('[^]a]').exec('a]ba]')?.[0], 'ba]');
+
+  // an escaped ] doesn't end the class
+  t.equal(new RE2(/[\]a]+/).exec('x]a')?.[0], ']a');
+  t.equal(new RE2(/[^\]a]/).exec(']ab')?.index, 2);
+
+  t.ok(new RE2.Set(['x[^]y']).test('x\ny'));
+});
+
 test('test source backslashes', t => {
   const compare = (source, expected) => {
     const s = new RE2(source).source;

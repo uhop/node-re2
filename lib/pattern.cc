@@ -400,6 +400,16 @@ bool translateRegExp(const char *data, size_t size, bool multiline, std::vector<
 		}
 		else if (ch == '[' && !inCharClass)
 		{
+			// RE2 takes a leading ] as a literal
+			const bool negated = i + 1 < size && data[i + 1] == '^';
+			const size_t end = i + (negated ? 2 : 1);
+			if (end < size && data[end] == ']')
+			{
+				result += negated ? "[\\x{0}-\\x{10FFFF}]" : "[^\\x{0}-\\x{10FFFF}]";
+				i = end + 1;
+				changed = true;
+				continue;
+			}
 			inCharClass = true;
 		}
 		else if (ch == ']' && inCharClass)
